@@ -13,6 +13,7 @@ import {
   type NoteAdjacency,
 } from "./focus";
 import { performanceProfileFor, sampleEvenly, type PerformanceProfile, type PerformanceTier } from "./performance";
+import { formatClusterNotePath, translate, type Locale } from "../i18n";
 import type { GraphData, GraphNode } from "../types";
 
 type SelectHandler = (node: GraphNode | null) => void;
@@ -591,9 +592,9 @@ function createNodeMarkerTexture(size = 192) {
   return texture;
 }
 
-function displayGroupName(value: string) {
+function displayGroupName(value: string, locale: Locale) {
   const leaf = value.split("/").at(-1) ?? value;
-  return leaf.replace(/^\d+[.]?\s*/, "") || "Заметки";
+  return leaf.replace(/^\d+[.]?\s*/, "") || translate(locale, "notesTitle");
 }
 
 export class SphericalGraph {
@@ -627,6 +628,7 @@ export class SphericalGraph {
   private orbitingMoteRadiantColors!: THREE.BufferAttribute;
   private sphereStyle: SphereStyle = "radiant";
   private labelMode: LabelMode = "important";
+  private locale: Locale = "en";
   private readonly nodeVisuals: NodeVisual[] = [];
   private batchedNodeCloud: BatchedNodeCloud | null = null;
   private readonly batchedLabels = new Map<string, BatchedLabel>();
@@ -735,6 +737,10 @@ export class SphericalGraph {
   setHandlers(onSelect: SelectHandler, onHover: HoverHandler) {
     this.onSelect = onSelect;
     this.onHover = onHover;
+  }
+
+  setLocale(locale: Locale) {
+    this.locale = locale;
   }
 
   setLabelMode(mode: LabelMode) {
@@ -867,8 +873,8 @@ export class SphericalGraph {
       const anchor = (ANCHORS[groupIndex] ?? this.fibonacciDirection(groupIndex, orderedGroups.length)).clone();
       const cluster: GraphNode = {
         id: `@cluster/${groupName}`,
-        title: displayGroupName(groupName),
-        path: `${notes.length} заметок в кластере`,
+        title: displayGroupName(groupName, this.locale),
+        path: formatClusterNotePath(this.locale, notes.length),
         group: groupName,
         kind: "cluster",
         noteCount: notes.length,

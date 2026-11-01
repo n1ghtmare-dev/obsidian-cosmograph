@@ -2,6 +2,7 @@ import { ItemView, TFile, WorkspaceLeaf } from "obsidian";
 import cosmographStyles from "../style.css";
 import { SphericalGraph, type LabelMode, type SphereStyle } from "../graph/SphericalGraph";
 import { buildGraphLookup, type GraphLookup } from "../graph/lookup";
+import { formatFocusSummary, formatGraphStatus, type Translator } from "../i18n";
 import type { GraphData, GraphNode } from "../types";
 import { buildVaultGraph } from "./vaultGraph";
 import type CosmographPlugin from "./plugin";
@@ -60,44 +61,44 @@ const PLUGIN_STYLES = `
   }
 `;
 
-function viewMarkup() {
+function viewMarkup(t: Translator) {
   return `
     <main class="app-shell app-shell--obsidian">
       <div class="scene-settings" id="scene-settings">
-        <button class="scene-settings__trigger" id="scene-settings-trigger" type="button" aria-label="Настройки сцены" aria-controls="scene-settings-menu" aria-expanded="false" title="Настройки сцены"><span aria-hidden="true"></span><span aria-hidden="true"></span><span aria-hidden="true"></span></button>
-        <div class="scene-settings__menu" id="scene-settings-menu" role="dialog" aria-label="Настройки сцены" hidden>
+        <button class="scene-settings__trigger" id="scene-settings-trigger" type="button" aria-label="${t("sceneSettings")}" aria-controls="scene-settings-menu" aria-expanded="false" title="${t("sceneSettings")}"><span aria-hidden="true"></span><span aria-hidden="true"></span><span aria-hidden="true"></span></button>
+        <div class="scene-settings__menu" id="scene-settings-menu" role="dialog" aria-label="${t("sceneSettings")}" hidden>
           <div class="scene-settings__heading">
-            <span>Настройки сцены</span>
-            <small>Управление</small>
+            <span>${t("sceneSettings")}</span>
+            <small>${t("controls")}</small>
           </div>
           <div class="scene-settings__row scene-settings__row--labels">
-            <span class="scene-settings__copy"><strong>Подписи узлов</strong><small>Какие названия показывать</small></span>
-            <div class="label-mode-switch" role="group" aria-label="Режим подписей узлов">
-              <button type="button" data-label-mode="none" aria-pressed="false">Нет</button>
-              <button type="button" data-label-mode="important" aria-pressed="true" class="is-active">Важные</button>
-              <button type="button" data-label-mode="all" aria-pressed="false">Все</button>
+            <span class="scene-settings__copy"><strong>${t("nodeLabels")}</strong><small>${t("nodeLabelsDescription")}</small></span>
+            <div class="label-mode-switch" role="group" aria-label="${t("labelMode")}">
+              <button type="button" data-label-mode="none" aria-pressed="false">${t("none")}</button>
+              <button type="button" data-label-mode="important" aria-pressed="true" class="is-active">${t("important")}</button>
+              <button type="button" data-label-mode="all" aria-pressed="false">${t("all")}</button>
             </div>
           </div>
           <div class="scene-settings__row scene-settings__row--clusters">
-            <span class="scene-settings__copy"><strong>Глубина кластеров</strong><small>Насколько дробить папки</small></span>
-            <div class="cluster-depth-switch" role="group" aria-label="Глубина папок для кластеров">
-              <button type="button" data-group-depth="1" aria-label="Один уровень папок" aria-pressed="true" class="is-active">1</button>
-              <button type="button" data-group-depth="2" aria-label="Два уровня папок" aria-pressed="false">2</button>
-              <button type="button" data-group-depth="3" aria-label="Три уровня папок" aria-pressed="false">3</button>
+            <span class="scene-settings__copy"><strong>${t("clusterDepth")}</strong><small>${t("clusterDepthDescription")}</small></span>
+            <div class="cluster-depth-switch" role="group" aria-label="${t("clusterFolderDepth")}">
+              <button type="button" data-group-depth="1" aria-label="${t("folderDepthOne")}" aria-pressed="true" class="is-active">1</button>
+              <button type="button" data-group-depth="2" aria-label="${t("folderDepthTwo")}" aria-pressed="false">2</button>
+              <button type="button" data-group-depth="3" aria-label="${t("folderDepthThree")}" aria-pressed="false">3</button>
             </div>
           </div>
           <div class="scene-settings__actions">
             <button class="scene-menu-action" id="cosmic-background-toggle" type="button" aria-pressed="false">
-              <span><strong>Космический фон</strong><small>Туманности и дальние галактики</small></span>
-              <span class="scene-menu-action__value">Включить</span>
+              <span><strong>${t("cosmicBackground")}</strong><small>${t("cosmicBackgroundDescription")}</small></span>
+              <span class="scene-menu-action__value">${t("enable")}</span>
             </button>
             <button class="scene-menu-action" id="immersive-toggle" type="button" aria-pressed="false">
-              <span><strong>Сцена</strong><small id="immersive-state">Скрыть интерфейс</small></span>
-              <span class="scene-menu-action__value">Включить</span>
+              <span><strong>${t("scene")}</strong><small id="immersive-state">${t("hideInterface")}</small></span>
+              <span class="scene-menu-action__value">${t("enable")}</span>
             </button>
             <button class="scene-menu-action" id="refresh-button" type="button">
-              <span><strong>Обновить</strong><small>Перестроить граф из vault</small></span>
-              <span class="scene-menu-action__value">Запустить</span>
+              <span><strong>${t("refresh")}</strong><small>${t("refreshDescription")}</small></span>
+              <span class="scene-menu-action__value">${t("run")}</span>
             </button>
           </div>
         </div>
@@ -106,65 +107,65 @@ function viewMarkup() {
       <header class="topbar">
         <div class="brand" aria-label="CosmoGraph">
           <span class="brand-mark" aria-hidden="true"><span></span></span>
-          <span class="brand-copy"><strong>CosmoGraph</strong><small>ваш vault, как планета.</small></span>
+          <span class="brand-copy"><strong>CosmoGraph</strong><small>${t("tagline")}</small></span>
         </div>
       </header>
 
-      <aside class="library-sidebar" aria-label="Разделы хранилища">
+      <aside class="library-sidebar" aria-label="${t("vaultSections")}">
         <nav id="group-list"></nav>
         <label class="search-field">
-          <span class="sr-only">Поиск заметки</span>
-          <input id="search-input" type="search" placeholder="Поиск заметок" autocomplete="off" />
+          <span class="sr-only">${t("searchNote")}</span>
+          <input id="search-input" type="search" placeholder="${t("searchNotes")}" autocomplete="off" />
           <span class="search-shortcut" aria-hidden="true">⌘F</span>
         </label>
       </aside>
 
-      <section class="viewport" aria-label="Трёхмерный граф заметок">
+      <section class="viewport" aria-label="${t("graphView")}">
         <canvas id="graph-canvas"></canvas>
         <div class="node-tooltip" id="node-tooltip" role="tooltip" hidden></div>
-        <div class="empty-state" id="empty-state" hidden>В этом vault пока нет Markdown-заметок.</div>
+        <div class="empty-state" id="empty-state" hidden>${t("emptyVault")}</div>
       </section>
 
       <aside class="note-panel" id="note-panel" aria-live="polite" hidden>
         <div class="panel-heading">
           <span class="panel-swatch" aria-hidden="true"></span>
           <p class="panel-group" id="panel-group"></p>
-          <button class="panel-close" id="panel-close" type="button" aria-label="Закрыть">Закрыть</button>
+          <button class="panel-close" id="panel-close" type="button" aria-label="${t("close")}">${t("close")}</button>
         </div>
         <h1 id="panel-title"></h1>
         <p class="panel-path" id="panel-path"></p>
         <p class="panel-preview" id="panel-preview" hidden></p>
-        <button class="panel-open" id="panel-open" type="button">Открыть заметку</button>
+        <button class="panel-open" id="panel-open" type="button">${t("openNote")}</button>
         <div class="focus-controls" id="focus-controls">
-          <span class="focus-controls__copy"><strong>Окружение</strong><small id="focus-summary">Ближайшие связи заметки</small></span>
-          <div class="focus-depth-switch" role="group" aria-label="Глубина связей в фокусе">
-            <button type="button" data-focus-depth="1" aria-label="Один шаг связей" aria-pressed="true" class="is-active">1</button>
-            <button type="button" data-focus-depth="2" aria-label="Два шага связей" aria-pressed="false">2</button>
-            <button type="button" data-focus-depth="3" aria-label="Три шага связей" aria-pressed="false">3</button>
+          <span class="focus-controls__copy"><strong>${t("neighborhood")}</strong><small id="focus-summary">${t("nearestLinks")}</small></span>
+          <div class="focus-depth-switch" role="group" aria-label="${t("focusDepth")}">
+            <button type="button" data-focus-depth="1" aria-label="${t("focusDepthOne")}" aria-pressed="true" class="is-active">1</button>
+            <button type="button" data-focus-depth="2" aria-label="${t("focusDepthTwo")}" aria-pressed="false">2</button>
+            <button type="button" data-focus-depth="3" aria-label="${t("focusDepthThree")}" aria-pressed="false">3</button>
           </div>
         </div>
         <dl class="panel-meta">
-          <div><dt id="metric-label-a">Входящие связи</dt><dd id="metric-value-a">0</dd></div>
-          <div><dt id="metric-label-b">Исходящие связи</dt><dd id="metric-value-b">0</dd></div>
+          <div><dt id="metric-label-a">${t("incomingLinks")}</dt><dd id="metric-value-a">0</dd></div>
+          <div><dt id="metric-label-b">${t("outgoingLinks")}</dt><dd id="metric-value-b">0</dd></div>
         </dl>
         <div class="recent-block">
-          <p>Связанные заметки</p>
+          <p>${t("relatedNotes")}</p>
           <ul id="recent-notes"></ul>
         </div>
       </aside>
 
-      <footer class="view-dock" aria-label="Режим отображения">
-        <div class="sphere-style-switch" role="group" aria-label="Стиль сферы">
-          <button type="button" data-sphere-style="calm" aria-pressed="false">Мягкая</button>
-          <button type="button" data-sphere-style="radiant" aria-pressed="true">Сияние</button>
+      <footer class="view-dock" aria-label="${t("displayMode")}">
+        <div class="sphere-style-switch" role="group" aria-label="${t("sphereStyle")}">
+          <button type="button" data-sphere-style="calm" aria-pressed="false">${t("calm")}</button>
+          <button type="button" data-sphere-style="radiant" aria-pressed="true">${t("radiant")}</button>
         </div>
-        <button type="button" id="focus-button" aria-pressed="false">Фокус</button>
-        <span id="dock-status">Загрузка</span>
+        <button type="button" id="focus-button" aria-pressed="false">${t("focus")}</button>
+        <span id="dock-status">${t("loading")}</span>
       </footer>
 
       <div class="loading-state" id="loading-state" hidden>
         <div class="loading-orbit" aria-hidden="true"></div>
-        <p>Строим карту связей</p>
+        <p>${t("buildingGraph")}</p>
       </div>
     </main>
   `;
@@ -209,7 +210,7 @@ export class CosmographView extends ItemView {
     this.shadow.adoptedStyleSheets = [sheet];
     const mount = createDiv();
     mount.id = "app";
-    const parsedMarkup = new DOMParser().parseFromString(viewMarkup(), "text/html");
+    const parsedMarkup = new DOMParser().parseFromString(viewMarkup(this.plugin.t), "text/html");
     const shell = parsedMarkup.body.firstElementChild;
     if (!shell) throw new Error("CosmoGraph UI markup could not be created.");
     mount.append(shell);
@@ -219,10 +220,11 @@ export class CosmographView extends ItemView {
     const canvas = this.find<HTMLCanvasElement>("#graph-canvas");
     try {
       this.graph = new SphericalGraph(canvas);
+      this.graph.setLocale(this.plugin.locale);
     } catch (error) {
       this.find<HTMLElement>("#empty-state").textContent = error instanceof Error
-        ? `Не удалось запустить WebGL: ${error.message}`
-        : "Не удалось запустить WebGL.";
+        ? this.plugin.t("webglError", { message: error.message })
+        : this.plugin.t("webglUnavailable");
       this.find<HTMLElement>("#empty-state").hidden = false;
       return;
     }
@@ -267,7 +269,11 @@ export class CosmographView extends ItemView {
         this.currentLookup = buildGraphLookup(this.currentGraph);
         this.graph?.setData(this.currentGraph);
         this.renderGroupList();
-        const status = `${this.currentGraph.nodes.length} заметок · ${this.currentGraph.edges.length} связей`;
+        const status = formatGraphStatus(
+          this.plugin.locale,
+          this.currentGraph.nodes.length,
+          this.currentGraph.edges.length,
+        );
         this.find<HTMLElement>("#dock-status").textContent = status;
         this.find<HTMLElement>("#empty-state").hidden = this.currentGraph.nodes.length > 0;
         this.showNode(this.graph?.getPrimaryNode() ?? null);
@@ -357,7 +363,7 @@ export class CosmographView extends ItemView {
     const counts = new Map<string, number>();
     this.currentGraph.nodes.forEach((node) => counts.set(node.group, (counts.get(node.group) ?? 0) + 1));
     groupList.replaceChildren();
-    const items: Array<[string, string, number]> = [["Все заметки", "", this.currentGraph.nodes.length]];
+    const items: Array<[string, string, number]> = [[this.plugin.t("allNotes"), "", this.currentGraph.nodes.length]];
     [...counts.entries()].sort((a, b) => b[1] - a[1]).slice(0, 7).forEach(([group, count]) => {
       items.push([group, group, count]);
     });
@@ -399,19 +405,19 @@ export class CosmographView extends ItemView {
 
     this.find<HTMLElement>("#panel-title").textContent = node.title;
     this.find<HTMLElement>("#panel-path").textContent = node.path;
-    this.find<HTMLElement>("#panel-group").textContent = node.kind === "cluster" ? "Кластер" : node.group;
+    this.find<HTMLElement>("#panel-group").textContent = node.kind === "cluster" ? this.plugin.t("cluster") : node.group;
     this.find<HTMLButtonElement>("#panel-open").hidden = node.kind === "cluster";
     void this.updateNodePreview(node);
 
     if (node.kind === "cluster") {
-      this.find<HTMLElement>("#metric-label-a").textContent = "Заметок";
+      this.find<HTMLElement>("#metric-label-a").textContent = this.plugin.t("notes");
       this.find<HTMLElement>("#metric-value-a").textContent = String(node.noteCount ?? 0);
-      this.find<HTMLElement>("#metric-label-b").textContent = "Связей";
+      this.find<HTMLElement>("#metric-label-b").textContent = this.plugin.t("links");
       this.find<HTMLElement>("#metric-value-b").textContent = String(this.currentLookup.incidentEdgesByGroup.get(node.group) ?? 0);
     } else {
-      this.find<HTMLElement>("#metric-label-a").textContent = "Входящие связи";
+      this.find<HTMLElement>("#metric-label-a").textContent = this.plugin.t("incomingLinks");
       this.find<HTMLElement>("#metric-value-a").textContent = String(this.currentLookup.incomingCounts.get(node.id) ?? 0);
-      this.find<HTMLElement>("#metric-label-b").textContent = "Исходящие связи";
+      this.find<HTMLElement>("#metric-label-b").textContent = this.plugin.t("outgoingLinks");
       this.find<HTMLElement>("#metric-value-b").textContent = String(this.currentLookup.outgoingCounts.get(node.id) ?? 0);
     }
 
@@ -419,7 +425,7 @@ export class CosmographView extends ItemView {
     recentNotes.replaceChildren(...this.linkedNotes(node).map((linkedNode) => {
       const item = document.createElement("li");
       item.textContent = linkedNode.title;
-      item.title = "Показать на сфере";
+      item.title = this.plugin.t("showOnSphere");
       item.tabIndex = 0;
       item.addEventListener("click", () => this.showNode(linkedNode, true));
       item.addEventListener("keydown", (event) => {
@@ -451,8 +457,8 @@ export class CosmographView extends ItemView {
       this.shell?.classList.remove("is-focus-mode");
       button.classList.remove("is-active");
       button.setAttribute("aria-pressed", "false");
-      button.textContent = "Фокус";
-      summary.textContent = "Ближайшие связи заметки";
+      button.textContent = this.plugin.t("focus");
+      summary.textContent = this.plugin.t("nearestLinks");
       return;
     }
 
@@ -461,8 +467,8 @@ export class CosmographView extends ItemView {
     this.shell?.classList.add("is-focus-mode");
     button.classList.add("is-active");
     button.setAttribute("aria-pressed", "true");
-    button.textContent = "Выйти";
-    summary.textContent = `${noteCount} ${noteCount === 1 ? "заметка" : noteCount < 5 ? "заметки" : "заметок"} в фокусе`;
+    button.textContent = this.plugin.t("exit");
+    summary.textContent = formatFocusSummary(this.plugin.locale, noteCount);
   }
 
   private async updateNodePreview(node: GraphNode) {
@@ -533,7 +539,9 @@ export class CosmographView extends ItemView {
     const button = this.find<HTMLButtonElement>("#cosmic-background-toggle");
     button.classList.toggle("is-active", enabled);
     button.setAttribute("aria-pressed", String(enabled));
-    button.querySelector<HTMLElement>(".scene-menu-action__value")!.textContent = enabled ? "Выключить" : "Включить";
+    button.querySelector<HTMLElement>(".scene-menu-action__value")!.textContent = enabled
+      ? this.plugin.t("disable")
+      : this.plugin.t("enable");
     if (persist) {
       this.plugin.preferences.cosmicBackground = enabled;
       void this.plugin.saveSettings();
@@ -582,10 +590,13 @@ export class CosmographView extends ItemView {
     const state = this.find<HTMLElement>("#immersive-state");
     button.setAttribute("aria-pressed", String(next));
     button.classList.toggle("is-active", next);
-    button.setAttribute("aria-label", next ? "Показать интерфейс" : "Скрыть интерфейс");
-    button.title = next ? "Показать интерфейс" : "Скрыть интерфейс";
-    state.textContent = next ? "Показать интерфейс" : "Скрыть интерфейс";
-    button.querySelector<HTMLElement>(".scene-menu-action__value")!.textContent = next ? "Выключить" : "Включить";
+    const interfaceAction = next ? this.plugin.t("showInterface") : this.plugin.t("hideInterface");
+    button.setAttribute("aria-label", interfaceAction);
+    button.title = interfaceAction;
+    state.textContent = interfaceAction;
+    button.querySelector<HTMLElement>(".scene-menu-action__value")!.textContent = next
+      ? this.plugin.t("disable")
+      : this.plugin.t("enable");
     if (next) {
       this.find<HTMLElement>("#node-tooltip").hidden = true;
       this.setSettingsOpen(false);

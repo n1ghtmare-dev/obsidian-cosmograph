@@ -162,6 +162,7 @@ let isFocusMode = false;
 let currentFocusDepth = 1;
 let currentGroupDepth = 1;
 const graph = new SphericalGraph(canvas);
+graph.setLocale("ru");
 const SPHERE_STYLE_KEY = "cosmograph-sphere-style";
 const COSMIC_BACKGROUND_KEY = "cosmograph-cosmic-background";
 const LABEL_MODE_KEY = "cosmograph-node-label-mode";

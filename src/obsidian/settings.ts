@@ -1,5 +1,6 @@
 import { App, Plugin, PluginSettingTab, Setting } from "obsidian";
 import type { LabelMode, SphereStyle } from "../graph/SphericalGraph";
+import type { Translator } from "../i18n";
 
 export type CosmographSettings = {
   sphereStyle: SphereStyle;
@@ -21,6 +22,7 @@ export const DEFAULT_SETTINGS: CosmographSettings = {
 
 export type SettingsController = Plugin & {
   preferences: CosmographSettings;
+  t: Translator;
   saveSettings(): Promise<void>;
   applySettingsToViews(): void;
   rebuildViews(): void;
@@ -33,14 +35,15 @@ export class CosmographSettingTab extends PluginSettingTab {
 
   display() {
     const { containerEl } = this;
+    const { t } = this.controller;
     containerEl.empty();
 
     new Setting(containerEl)
-      .setName("Sphere style")
-      .setDesc("Choose the default visual palette for the knowledge planet.")
+      .setName(t("settingsSphereStyle"))
+      .setDesc(t("settingsSphereStyleDescription"))
       .addDropdown((dropdown) => dropdown
-        .addOption("radiant", "Radiant")
-        .addOption("calm", "Calm")
+        .addOption("radiant", t("radiant"))
+        .addOption("calm", t("calm"))
         .setValue(this.controller.preferences.sphereStyle)
         .onChange(async (value) => {
           this.controller.preferences.sphereStyle = value as SphereStyle;
@@ -49,8 +52,8 @@ export class CosmographSettingTab extends PluginSettingTab {
         }));
 
     new Setting(containerEl)
-      .setName("Cosmic background")
-      .setDesc("Add procedural nebulae, distant galaxies, and a richer star field behind the knowledge planet.")
+      .setName(t("settingsCosmicBackground"))
+      .setDesc(t("settingsCosmicBackgroundDescription"))
       .addToggle((toggle) => toggle
         .setValue(this.controller.preferences.cosmicBackground)
         .onChange(async (value) => {
@@ -60,12 +63,12 @@ export class CosmographSettingTab extends PluginSettingTab {
         }));
 
     new Setting(containerEl)
-      .setName("Node labels")
-      .setDesc("Choose whether to hide labels, show important nodes, or show every node.")
+      .setName(t("settingsNodeLabels"))
+      .setDesc(t("settingsNodeLabelsDescription"))
       .addDropdown((dropdown) => dropdown
-        .addOption("none", "None")
-        .addOption("important", "Important")
-        .addOption("all", "All")
+        .addOption("none", t("none"))
+        .addOption("important", t("important"))
+        .addOption("all", t("all"))
         .setValue(this.controller.preferences.labelMode)
         .onChange(async (value) => {
           this.controller.preferences.labelMode = value as LabelMode;
@@ -74,12 +77,12 @@ export class CosmographSettingTab extends PluginSettingTab {
         }));
 
     new Setting(containerEl)
-      .setName("Cluster folder depth")
-      .setDesc("Choose how many folder levels define a cluster. Depth 1 keeps each top-level folder together; depth 2 splits it into subfolder clusters.")
+      .setName(t("settingsClusterDepth"))
+      .setDesc(t("settingsClusterDepthDescription"))
       .addDropdown((dropdown) => dropdown
-        .addOption("1", "1 - top-level folder")
-        .addOption("2", "2 - subfolder")
-        .addOption("3", "3 - sub-subfolder")
+        .addOption("1", t("depthTopLevel"))
+        .addOption("2", t("depthSubfolder"))
+        .addOption("3", t("depthSubSubfolder"))
         .setValue(String(this.controller.preferences.groupDepth))
         .onChange(async (value) => {
           this.controller.preferences.groupDepth = Number(value);
@@ -88,8 +91,8 @@ export class CosmographSettingTab extends PluginSettingTab {
         }));
 
     new Setting(containerEl)
-      .setName("Open notes in a new tab")
-      .setDesc("Keep CosmoGraph visible when opening a note from the details panel.")
+      .setName(t("settingsOpenNewTab"))
+      .setDesc(t("settingsOpenNewTabDescription"))
       .addToggle((toggle) => toggle
         .setValue(this.controller.preferences.openNotesInNewTab)
         .onChange(async (value) => {
@@ -98,8 +101,8 @@ export class CosmographSettingTab extends PluginSettingTab {
         }));
 
     new Setting(containerEl)
-      .setName("Refresh automatically")
-      .setDesc("Rebuild the graph when notes or resolved links change.")
+      .setName(t("settingsRefreshAutomatically"))
+      .setDesc(t("settingsRefreshAutomaticallyDescription"))
       .addToggle((toggle) => toggle
         .setValue(this.controller.preferences.refreshAutomatically)
         .onChange(async (value) => {

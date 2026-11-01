@@ -1,23 +1,28 @@
-import { Plugin, WorkspaceLeaf } from "obsidian";
+import { moment, Plugin, WorkspaceLeaf } from "obsidian";
+import { createTranslator, detectLocale, type Locale, type Translator } from "../i18n";
 import { CosmographView, VIEW_TYPE_COSMOGRAPH } from "./CosmographView";
 import { CosmographSettingTab, DEFAULT_SETTINGS, type CosmographSettings, type SettingsController } from "./settings";
 
 export default class CosmographPlugin extends Plugin implements SettingsController {
   preferences: CosmographSettings = { ...DEFAULT_SETTINGS };
+  locale: Locale = "en";
+  t: Translator = createTranslator(this.locale);
 
   async onload() {
+    this.locale = detectLocale(moment.locale());
+    this.t = createTranslator(this.locale);
     await this.loadSettings();
 
     this.registerView(VIEW_TYPE_COSMOGRAPH, (leaf) => new CosmographView(leaf, this));
-    this.addRibbonIcon("orbit", "Open CosmoGraph 3D", () => void this.activateView());
+    this.addRibbonIcon("orbit", this.t("ribbonOpen"), () => void this.activateView());
     this.addCommand({
       id: "open-3d-knowledge-graph",
-      name: "Open 3D knowledge graph",
+      name: this.t("commandOpen"),
       callback: () => void this.activateView(),
     });
     this.addCommand({
       id: "refresh-3d-knowledge-graph",
-      name: "Refresh 3D knowledge graph",
+      name: this.t("commandRefresh"),
       checkCallback: (checking) => {
         const view = this.getOpenViews()[0];
         if (!view) return false;

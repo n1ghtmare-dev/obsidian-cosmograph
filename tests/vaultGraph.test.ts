@@ -3,6 +3,7 @@ import test from "node:test";
 import { buildNoteAdjacency, focusDistances, focusedNoteCount, normalizeFocusDepth } from "../src/graph/focus";
 import { performanceProfileFor, sampleEvenly } from "../src/graph/performance";
 import { buildGraphLookup } from "../src/graph/lookup";
+import { createTranslator, detectLocale, formatClusterNotePath, formatFocusSummary, formatGraphStatus } from "../src/i18n";
 import { groupNameFor } from "../src/obsidian/vaultGraph";
 import type { GraphData, GraphNode } from "../src/types";
 
@@ -102,4 +103,22 @@ test("precomputes graph lookups used by the details panel", () => {
   assert.deepEqual(lookup.nodesByGroup.get("Projects")?.map((node) => node.id), ["a", "b"]);
   assert.equal(lookup.incidentEdgesByGroup.get("Projects"), 2);
   assert.equal(lookup.incidentEdgesByGroup.get("Resources"), 2);
+});
+
+test("uses English by default and detects Russian Obsidian locales", () => {
+  assert.equal(detectLocale("en-US"), "en");
+  assert.equal(detectLocale("de"), "en");
+  assert.equal(detectLocale(null), "en");
+  assert.equal(detectLocale("ru"), "ru");
+  assert.equal(detectLocale("ru-RU"), "ru");
+  assert.equal(detectLocale("ru_RU"), "ru");
+});
+
+test("translates interface copy and formats localized counts", () => {
+  assert.equal(createTranslator("en")("sceneSettings"), "Scene settings");
+  assert.equal(createTranslator("ru")("sceneSettings"), "Настройки сцены");
+  assert.equal(formatGraphStatus("en", 1, 2), "1 note · 2 links");
+  assert.equal(formatGraphStatus("ru", 2, 5), "2 заметки · 5 связей");
+  assert.equal(formatFocusSummary("ru", 21), "21 заметка в фокусе");
+  assert.equal(formatClusterNotePath("en", 3), "3 notes in cluster");
 });
