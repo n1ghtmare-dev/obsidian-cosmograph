@@ -49,10 +49,11 @@ CosmoGraph is designed as an immersive alternative to the traditional Obsidian g
 - Renders an interactive 3D spherical knowledge graph with Three.js and WebGL.
 - Reads a local folder of Markdown notes directly in the browser.
 - Extracts Obsidian-style `[[wikilinks]]` and builds note connections.
-- Groups notes into visual clusters based on their folders.
+- Gives every folder its own area on the planet, in proportion to the number of notes, and keeps linked notes close.
 - Maps nodes and links onto a procedural planetary surface.
 - Generates irregular terrain, craters, particles, atmosphere, and depth.
 - Adds an optional procedural cosmic backdrop with nebulae, distant galaxies, and stars.
+- Lets you set the glow of the notes with a slider, from plain dots to a bright shine.
 - Adds neighborhood focus with one to three connection hops for tracing related ideas.
 - Adapts rendering, labels, and edge budgets for large and very large vaults.
 - Supports orbit rotation, inertial dragging, zoom, hover, search, and selection.
