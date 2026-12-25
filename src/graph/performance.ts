@@ -65,6 +65,11 @@ export function notePointScale(litNotes: number) {
   return Math.max(0.3, Math.sqrt(noteLight(litNotes)));
 }
 
+/** The glow setting in percent as a factor: 1 is the original look, 0 leaves plain dots. */
+export function glowFactor(percent: unknown) {
+  return typeof percent === "number" && Number.isFinite(percent) ? Math.min(200, Math.max(0, percent)) / 100 : 1;
+}
+
 export function lineOpacity(lineCount: number) {
   return 0.25 * Math.min(1, FULL_LIGHT_LINES / Math.max(1, lineCount));
 }

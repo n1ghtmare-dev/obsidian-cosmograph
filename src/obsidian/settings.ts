@@ -5,6 +5,8 @@ import type { Translator } from "../i18n";
 export type CosmographSettings = {
   sphereStyle: SphereStyle;
   cosmicBackground: boolean;
+  /** Glow around notes in percent, 100 is the original look. */
+  noteGlow: number;
   labelMode: LabelMode;
   groupDepth: number;
   openNotesInNewTab: boolean;
@@ -14,6 +16,7 @@ export type CosmographSettings = {
 export const DEFAULT_SETTINGS: CosmographSettings = {
   sphereStyle: "radiant",
   cosmicBackground: false,
+  noteGlow: 100,
   labelMode: "important",
   groupDepth: 1,
   openNotesInNewTab: true,
@@ -58,6 +61,19 @@ export class CosmographSettingTab extends PluginSettingTab {
         .setValue(this.controller.preferences.cosmicBackground)
         .onChange(async (value) => {
           this.controller.preferences.cosmicBackground = value;
+          await this.controller.saveSettings();
+          this.controller.applySettingsToViews();
+        }));
+
+    new Setting(containerEl)
+      .setName(t("noteGlow"))
+      .setDesc(t("settingsNoteGlowDescription"))
+      .addSlider((slider) => slider
+        .setLimits(0, 200, 10)
+        .setValue(this.controller.preferences.noteGlow)
+        .setDynamicTooltip()
+        .onChange(async (value) => {
+          this.controller.preferences.noteGlow = value;
           await this.controller.saveSettings();
           this.controller.applySettingsToViews();
         }));

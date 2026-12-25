@@ -2,6 +2,7 @@ import { ItemView, TFile, WorkspaceLeaf } from "obsidian";
 import cosmographStyles from "../style.css";
 import { SphericalGraph, type LabelMode, type SphereStyle } from "../graph/SphericalGraph";
 import { sameGraphData } from "../graph/data";
+import { glowFactor } from "../graph/performance";
 import { buildGraphLookup, type GraphLookup } from "../graph/lookup";
 import { formatFocusSummary, formatGraphStatus, type Translator } from "../i18n";
 import type { GraphData, GraphNode } from "../types";
@@ -88,6 +89,11 @@ function viewMarkup(t: Translator) {
               <button type="button" data-group-depth="3" aria-label="${t("folderDepthThree")}" aria-pressed="false">3</button>
             </div>
           </div>
+          <label class="scene-settings__row scene-settings__row--glow">
+            <span class="scene-settings__copy"><strong>${t("noteGlow")}</strong><small>${t("noteGlowDescription")}</small></span>
+            <output id="note-glow-value" for="note-glow">100%</output>
+            <input id="note-glow" type="range" min="0" max="200" step="10" value="100" aria-label="${t("noteGlow")}" />
+          </label>
           <div class="scene-settings__actions">
             <button class="scene-menu-action" id="cosmic-background-toggle" type="button" aria-pressed="false">
               <span><strong>${t("cosmicBackground")}</strong><small>${t("cosmicBackgroundDescription")}</small></span>
@@ -269,6 +275,7 @@ export class CosmographView extends ItemView {
   applySettings() {
     this.setSphereStyle(this.plugin.preferences.sphereStyle, false);
     this.setCosmicBackground(this.plugin.preferences.cosmicBackground, false);
+    this.setNoteGlow(this.plugin.preferences.noteGlow);
     this.setLabelMode(this.plugin.preferences.labelMode, false);
     this.setGroupDepth(this.plugin.preferences.groupDepth, false);
   }
@@ -360,6 +367,12 @@ export class CosmographView extends ItemView {
       this.setFocusDepth(Number(button.dataset.focusDepth));
       if (!this.isFocusMode && this.currentNode) this.setFocusMode(true, this.currentNode);
     }));
+    const noteGlow = this.find<HTMLInputElement>("#note-glow");
+    noteGlow.addEventListener("input", () => this.setNoteGlow(noteGlow.valueAsNumber));
+    noteGlow.addEventListener("change", () => {
+      this.plugin.preferences.noteGlow = noteGlow.valueAsNumber;
+      void this.plugin.saveSettings();
+    });
     immersiveToggle.addEventListener("click", () => this.setImmersive(!this.isImmersive));
     cosmicBackgroundToggle.addEventListener("click", () => {
       this.setCosmicBackground(cosmicBackgroundToggle.getAttribute("aria-pressed") !== "true", true);
@@ -592,6 +605,13 @@ export class CosmographView extends ItemView {
       this.plugin.preferences.sphereStyle = style;
       void this.plugin.saveSettings();
     }
+  }
+
+  private setNoteGlow(percent: number) {
+    const value = Math.round(glowFactor(percent) * 100);
+    this.graph?.setNoteGlow(value);
+    this.find<HTMLInputElement>("#note-glow").value = String(value);
+    this.find<HTMLOutputElement>("#note-glow-value").textContent = `${value}%`;
   }
 
   private setCosmicBackground(enabled: boolean, persist: boolean) {

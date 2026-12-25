@@ -111,6 +111,10 @@ button, label { -webkit-tap-highlight-color: transparent; }
 .scene-settings__copy small { color: #757c8a; font-size: 8px; line-height: 1.3; }
 .scene-settings__row--labels { display: grid; align-items: stretch; gap: 9px; }
 .scene-settings__row--clusters { margin-top: 6px; }
+.scene-settings__row--glow { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 8px 14px; margin-top: 6px; cursor: pointer; }
+.scene-settings__row--glow output { color: #e6a4d2; font-size: 9px; font-variant-numeric: tabular-nums; }
+.scene-settings__row--glow input { grid-column: 1 / -1; width: 100%; height: 18px; margin: 0; accent-color: #d98cc2; cursor: pointer; }
+.scene-settings__row--glow input:focus-visible { outline: 1px solid rgba(240, 139, 215, 0.72); outline-offset: 2px; border-radius: 6px; }
 .label-mode-switch,
 .cluster-depth-switch {
   display: grid;

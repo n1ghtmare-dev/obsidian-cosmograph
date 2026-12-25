@@ -12,7 +12,7 @@ import {
   type FocusDepth,
   type NoteAdjacency,
 } from "./focus";
-import { lineOpacity, noteLight, notePointScale, performanceProfileFor, sampleEvenly, type PerformanceProfile, type PerformanceTier } from "./performance";
+import { glowFactor, lineOpacity, noteLight, notePointScale, performanceProfileFor, sampleEvenly, type PerformanceProfile, type PerformanceTier } from "./performance";
 import { formatClusterNotePath, type Locale } from "../i18n";
 import { displayGroupName, nodeMatches } from "./data";
 import { layoutSphere } from "./layout";
@@ -635,6 +635,7 @@ export class SphericalGraph {
   private focusLineRoot = new THREE.Group();
   private graphLineMaterial: THREE.LineBasicMaterial | null = null;
   private graphLineOpacity = 0.25;
+  private noteGlow = 1;
   private focusedId: string | null = null;
   private focusDepth: FocusDepth = 1;
   private focusNodeDistances = new Map<string, number>();
@@ -792,6 +793,12 @@ export class SphericalGraph {
       return;
     }
     this.refreshCosmicBackground();
+  }
+
+  /** Brightness of the glow around notes and folders in percent. */
+  setNoteGlow(percent: number) {
+    this.noteGlow = glowFactor(percent);
+    if (this.batchedNodeCloud) this.batchedNodeCloud.points.material.uniforms.uGlow.value = this.noteGlow;
   }
 
   setSphereStyle(style: SphereStyle) {
@@ -2050,6 +2057,7 @@ export class SphericalGraph {
         uViewportHeight: { value: Math.max(this.canvas.clientHeight, 1) },
         uEnergy: { value: this.sphereStyle === "radiant" ? 1 : 0.78 },
         uHalo: { value: 1 },
+        uGlow: { value: this.noteGlow },
       },
       vertexColors: true,
       transparent: true,
@@ -2079,6 +2087,7 @@ export class SphericalGraph {
       `,
       fragmentShader: `
         uniform float uEnergy;
+        uniform float uGlow;
         varying vec3 vColor;
         varying float vVisibility;
         varying float vHalo;
@@ -2090,8 +2099,8 @@ export class SphericalGraph {
           float halo = pow(max(0.0, 1.0 - distanceToCenter), 2.4);
           float core = 1.0 - smoothstep(0.08, 0.34, distanceToCenter);
           float ring = smoothstep(0.76, 0.58, distanceToCenter) * smoothstep(0.42, 0.58, distanceToCenter);
-          float alpha = ((halo * 0.46 + ring * 0.2) * vHalo + core * 0.9) * vVisibility;
-          vec3 color = vColor * (0.7 + halo * 0.75 + core * 1.45) * uEnergy;
+          float alpha = ((halo * 0.46 + ring * 0.2) * vHalo * uGlow + core * 0.9) * vVisibility;
+          vec3 color = vColor * (0.7 + halo * 0.75 * uGlow + core * 1.45 * (0.3 + 0.7 * uGlow)) * uEnergy;
           gl_FragColor = vec4(color, alpha);
         }
       `,
@@ -2458,8 +2467,8 @@ export class SphericalGraph {
       const isCluster = node.kind === "cluster";
       const radiant = this.sphereStyle === "radiant";
       const coreEnergy = radiant ? 1 : 0.9;
-      const markerEnergy = radiant ? 1 : 0.84;
-      const glowEnergy = radiant ? 1 : 0.68;
+      const markerEnergy = (radiant ? 1 : 0.84) * (0.3 + 0.7 * this.noteGlow);
+      const glowEnergy = (radiant ? 1 : 0.68) * this.noteGlow;
 
       core.material.opacity = visibility * (isCluster ? 0.92 : 0.78) * coreEnergy;
       inner.material.opacity = visibility * (isCluster ? 0.98 : 0.88) * coreEnergy;

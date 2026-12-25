@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { buildNoteAdjacency, focusDistances, focusedNoteCount, normalizeFocusDepth } from "../src/graph/focus";
-import { lineOpacity, noteLight, notePointScale, performanceProfileFor, sampleEvenly } from "../src/graph/performance";
+import { glowFactor, lineOpacity, noteLight, notePointScale, performanceProfileFor, sampleEvenly } from "../src/graph/performance";
 import { buildGraphLookup } from "../src/graph/lookup";
 import { createTranslator, detectLocale, formatClusterNotePath, formatFocusSummary, formatGraphStatus } from "../src/i18n";
 import { createLinkCollector, displayGroupName, nodeMatches, sameGraphData } from "../src/graph/data";
@@ -269,4 +269,13 @@ test("handles an empty vault and a single note", () => {
   assert.equal(layoutSphere([], []).notes.size, 0);
   const place = layoutSphere(folderGroups([1]), []).notes.get("F0/note 0.md")!;
   assert.ok(Math.abs(place.length() - 1) < 1e-9);
+});
+
+test("reads the glow setting and falls back to the original look", () => {
+  assert.equal(glowFactor(100), 1);
+  assert.equal(glowFactor(0), 0);
+  assert.equal(glowFactor(500), 2);
+  assert.equal(glowFactor(-5), 0);
+  assert.equal(glowFactor(undefined), 1);
+  assert.equal(glowFactor(Number.NaN), 1);
 });
