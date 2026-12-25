@@ -16,7 +16,7 @@ import { glowFactor, lineOpacity, noteLight, notePointScale, performanceProfileF
 import { formatClusterNotePath, type Locale } from "../i18n";
 import { displayGroupName, nodeMatches } from "./data";
 import { layoutSphere } from "./layout";
-import { clampZoom, pinchZoom, rescaleZoom } from "./zoom";
+import { clampZoom, frameArea, pinchZoom, rescaleZoom, type Area, type Framing } from "./zoom";
 import type { GraphData, GraphNode } from "../types";
 
 type SelectHandler = (node: GraphNode | null) => void;
@@ -636,7 +636,9 @@ export class SphericalGraph {
   private graphLineMaterial: THREE.LineBasicMaterial | null = null;
   private graphLineOpacity = 0.25;
   private noteGlow = 1;
-  private verticalShift = 0;
+  private freeArea: { area: Area; maxZoom: number } | null = null;
+  private framing: Framing = { x: 0, y: 0, zoom: 1 };
+  private framingTarget: Framing = { x: 0, y: 0, zoom: 1 };
   private focusedId: string | null = null;
   private focusDepth: FocusDepth = 1;
   private focusNodeDistances = new Map<string, number>();
@@ -1068,7 +1070,8 @@ export class SphericalGraph {
     this.labelRenderer.domElement.setAttribute("aria-hidden", "false");
     this.focusNodeDistances = focusDistances(this.currentData, focusedNode, this.focusDepth, this.noteAdjacency);
     this.focusNode(id);
-    this.startCameraTween(this.canvas.clientWidth < 720 ? 18.8 : 10.45, 0.9);
+    // With a free area the planet has already grown to fill it.
+    if (!this.freeArea) this.startCameraTween(this.canvas.clientWidth < 720 ? 18.8 : 10.45, 0.9);
     this.updateFocusLines(focusedNode);
     this.applyVisualState();
     return focusedNoteCount(this.currentData, this.focusNodeDistances);
@@ -1088,7 +1091,7 @@ export class SphericalGraph {
     const labelsHidden = this.labelMode === "none";
     this.labelRenderer.domElement.classList.toggle("is-hidden", labelsHidden);
     this.labelRenderer.domElement.setAttribute("aria-hidden", String(labelsHidden));
-    this.startCameraTween(this.defaultCameraZ, 0.76);
+    if (!this.freeArea || clearSelection) this.startCameraTween(this.defaultCameraZ, 0.76);
     if (this.labelMode === "all") this.refreshVisibleBatchedLabels();
     this.applyVisualState();
   }
@@ -2654,11 +2657,44 @@ export class SphericalGraph {
     return null;
   }
 
-  /** Moves the planet up by this many pixels to make room for the interface below it. */
-  setVerticalShift(pixels: number) {
-    if (pixels === this.verticalShift) return;
-    this.verticalShift = pixels;
-    this.resize();
+  /**
+   * Keeps the planet inside the part of the view that the interface leaves free.
+   * This is separate from the zoom of the user, so opening a panel does not reset it.
+   */
+  setFreeArea(area: Area, maxZoom: number) {
+    const isFirst = this.freeArea === null;
+    this.freeArea = { area, maxZoom };
+    this.updateFraming(isFirst);
+  }
+
+  private updateFraming(immediately = false) {
+    if (!this.freeArea) return;
+    const view = { width: this.canvas.clientWidth, height: this.canvas.clientHeight };
+    if (view.width === 0 || view.height === 0) return;
+    this.framingTarget = frameArea(view, this.freeArea.area, this.defaultCameraZ, this.freeArea.maxZoom);
+    if (immediately || this.reducedMotion) this.framing = { ...this.framingTarget };
+    this.applyFraming();
+  }
+
+  private applyFraming() {
+    const width = Math.max(this.canvas.clientWidth, 1);
+    const height = Math.max(this.canvas.clientHeight, 1);
+    this.camera.zoom = this.framing.zoom;
+    this.camera.setViewOffset(width, height, this.framing.x, this.framing.y, width, height);
+    if (this.batchedNodeCloud) {
+      this.batchedNodeCloud.points.material.uniforms.uViewportHeight.value = height * this.framing.zoom;
+    }
+  }
+
+  private moveFraming(delta: number) {
+    const { framing, framingTarget: target } = this;
+    const left = Math.abs(target.x - framing.x) + Math.abs(target.y - framing.y) + Math.abs(target.zoom - framing.zoom) * 500;
+    if (left === 0) return;
+    const step = left < 0.3 ? 1 : 1 - Math.exp(-delta * 7.5);
+    framing.x += (target.x - framing.x) * step;
+    framing.y += (target.y - framing.y) * step;
+    framing.zoom += (target.zoom - framing.zoom) * step;
+    this.applyFraming();
   }
 
   private resize() {
@@ -2673,7 +2709,6 @@ export class SphericalGraph {
     this.camera.position.z = rescaleZoom(this.camera.position.z, previousDefaultZ, this.defaultCameraZ);
     this.cameraTweenStart = rescaleZoom(this.cameraTweenStart, previousDefaultZ, this.defaultCameraZ);
     this.cameraTweenEnd = rescaleZoom(this.cameraTweenEnd, previousDefaultZ, this.defaultCameraZ);
-    this.camera.setViewOffset(width, height, 0, this.verticalShift, width, height);
     this.renderer.setSize(width, height, false);
     this.composer.setSize(width, height);
     this.labelRenderer.setSize(width, height);
@@ -2688,8 +2723,9 @@ export class SphericalGraph {
         window.devicePixelRatio,
         this.performanceProfile.maxPixelRatio,
       );
-      this.batchedNodeCloud.points.material.uniforms.uViewportHeight.value = height;
     }
+    this.updateFraming();
+    this.applyFraming();
     if (this.cosmicBackgroundEnabled) this.refreshCosmicBackground();
   }
 
@@ -2734,6 +2770,7 @@ export class SphericalGraph {
       this.orbitingMotes.rotation.x = Math.sin(elapsed * 0.19) * 0.009 * motionScale;
       this.orbitingMotes.rotation.z = Math.cos(elapsed * 0.14) * 0.006 * motionScale;
     }
+    this.moveFraming(delta);
     if (!this.dragging) {
       if (this.focusing) {
         this.focusElapsed = Math.min(this.focusElapsed + delta, this.focusDuration);

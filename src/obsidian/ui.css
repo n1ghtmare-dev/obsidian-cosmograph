@@ -65,59 +65,61 @@ svg { display: block; width: 18px; height: 18px; flex: none; }
 }
 .empty-state { position: absolute; z-index: 3; inset: 0; display: grid; place-content: center; padding: 32px; color: var(--soft); text-align: center; pointer-events: none; }
 
-/* Shared glass */
-.bar, .card {
+/* Everything sits in one column in the corner, the planet takes the rest */
+.dock {
+  position: absolute;
+  z-index: 6;
+  right: var(--gap);
+  bottom: calc(var(--lift) + var(--nav));
+  width: 340px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 10px;
+}
+.bar, .card, .menu {
+  width: 100%;
   border: 1px solid var(--edge);
   background: var(--glass);
   backdrop-filter: blur(28px) saturate(1.35);
   -webkit-backdrop-filter: blur(28px) saturate(1.35);
 }
+.card, .menu { border-radius: 28px; animation: panel-in 260ms cubic-bezier(0.2, 0.85, 0.3, 1); }
+@keyframes panel-in { from { opacity: 0; transform: translateX(28px); } }
+.has-menu .card { display: none; }
 .dot { flex: none; width: 10px; height: 10px; border-radius: 50%; background: var(--dot, transparent); }
 .dot--all { background: conic-gradient(#f39bd6 0 33%, #9a86f2 0 66%, #93dfe6 0); }
 
-/* The single bar */
-.bar {
-  position: absolute;
-  z-index: 6;
-  left: 50%;
-  bottom: calc(var(--lift) + var(--nav));
-  transform: translateX(-50%);
-  height: 56px;
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  padding: 5px;
-  border-radius: 28px;
-}
-.bar > button { height: 44px; border-radius: 22px; transition: background 140ms ease; }
-.bar > button:hover, .bar > button[aria-expanded="true"] { background: var(--hover); }
+.bar { height: 56px; display: flex; align-items: center; gap: 2px; padding: 5px; border-radius: 28px; }
+.bar > button { flex: none; height: 44px; border-radius: 22px; transition: background 140ms ease; }
+.bar > button:hover, .bar > button[aria-expanded="true"], .search:hover { background: var(--hover); }
 .bar-icon { width: 44px; display: grid; place-items: center; }
-.folder-button { display: flex; align-items: center; gap: 10px; min-width: 176px; max-width: 250px; padding: 0 12px 0 16px; font-weight: 500; }
+.bar > .folder-button { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; padding: 0 12px 0 16px; font-weight: 500; }
 .folder-button__name { flex: 1; min-width: 0; overflow: hidden; text-align: left; text-overflow: ellipsis; white-space: nowrap; }
 .folder-button svg { width: 16px; height: 16px; color: var(--soft); transition: transform 160ms ease; }
 .folder-button[aria-expanded="true"] svg { transform: rotate(180deg); }
-.search { display: flex; align-items: center; gap: 10px; width: 270px; height: 44px; padding: 0 14px; border-radius: 22px; background: rgba(0, 0, 0, 0.28); color: var(--soft); cursor: text; }
-.search:focus-within { box-shadow: inset 0 0 0 1.5px rgba(243, 182, 226, 0.75); }
-.search input { flex: 1; min-width: 0; height: 100%; padding: 0; border: 0; outline: 0; background: none; color: var(--text); font-size: 14px; }
+
+/* The search is an icon until it is used, then it takes the whole bar */
+.search { flex: none; display: flex; align-items: center; justify-content: center; gap: 10px; width: 44px; height: 44px; border-radius: 22px; cursor: pointer; }
+.search input { flex: 0; width: 0; min-width: 0; height: 100%; padding: 0; border: 0; outline: 0; background: none; color: var(--text); font-size: 15px; opacity: 0; }
 .search input::placeholder { color: var(--soft); opacity: 1; }
 .search input::-webkit-search-cancel-button { display: none; }
-.search button { display: grid; place-items: center; width: 28px; height: 28px; margin-right: -6px; border-radius: 14px; }
+.search button { display: grid; place-items: center; width: 32px; height: 32px; margin-right: -8px; border-radius: 16px; }
+.is-searching .search { flex: 1; padding: 0 16px; background: rgba(0, 0, 0, 0.28); cursor: text; }
+.is-searching .search:focus-within { box-shadow: inset 0 0 0 1.5px rgba(243, 182, 226, 0.75); }
+.is-searching .search input { flex: 1; opacity: 1; }
+.is-searching > button { display: none; }
 
-/* Menus open upwards from the bar */
-/* Solid: a blur inside the blurred bar does not work, and labels of the planet would show through. */
-.menu { position: absolute; bottom: 66px; border: 1px solid var(--edge); background: rgba(22, 21, 45, 0.96); border-radius: 24px; padding: 8px; animation: menu-in 160ms cubic-bezier(0.2, 0.9, 0.3, 1); }
-@keyframes menu-in { from { opacity: 0; transform: translateY(8px); } }
-.menu--folders { left: 0; width: 290px; }
-.menu--search { left: 184px; width: 330px; }
-.menu--view { right: 0; width: 330px; padding: 10px 18px 8px; }
-.menu-list { max-height: min(462px, calc(var(--room, 600px) - 150px)); overflow-y: auto; scrollbar-width: thin; scrollbar-color: rgba(255, 255, 255, 0.22) transparent; }
-.menu-item { width: 100%; min-height: 42px; display: flex; align-items: center; gap: 12px; padding: 6px 12px; border-radius: 16px; text-align: left; }
+.menu { padding: 8px; }
+.menu--view { padding: 8px 20px 6px; }
+.menu-list { max-height: max(140px, calc(var(--room, 600px) - 150px)); overflow-y: auto; scrollbar-width: thin; scrollbar-color: rgba(255, 255, 255, 0.22) transparent; }
+.menu-item { width: 100%; min-height: 44px; display: flex; align-items: center; gap: 12px; padding: 6px 14px; border-radius: 20px; text-align: left; }
 .menu-item:hover, .menu-item.is-current { background: var(--hover); }
 .menu-item.is-active { background: var(--light); color: var(--ink); font-weight: 600; }
 .menu-item__name { flex: 1; min-width: 0; display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-height: 1.25; overflow-wrap: anywhere; }
 .menu-item__note { flex: none; max-width: 42%; overflow: hidden; color: var(--soft); font-size: 13px; text-overflow: ellipsis; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .menu-item.is-active .menu-item__note { color: #55536f; }
-.menu-empty { margin: 0; padding: 12px; color: var(--soft); }
+.menu-empty { margin: 0; padding: 12px 14px; color: var(--soft); }
 
 .row { min-height: 52px; display: flex; align-items: center; justify-content: space-between; gap: 16px; }
 .row + .row { border-top: 1px solid rgba(255, 255, 255, 0.07); }
@@ -137,16 +139,7 @@ svg { display: block; width: 18px; height: 18px; flex: none; }
 .row--status button:hover { background: var(--hover); color: var(--text); }
 
 /* Note card */
-.card {
-  position: absolute;
-  z-index: 5;
-  right: var(--gap);
-  bottom: calc(var(--lift) + var(--nav));
-  width: 296px;
-  padding: 14px;
-  border-radius: 28px;
-  animation: menu-in 200ms cubic-bezier(0.2, 0.9, 0.3, 1);
-}
+.card { padding: 16px; }
 .card-head { display: flex; align-items: center; gap: 10px; min-height: 28px; padding-left: 6px; color: var(--soft); font-size: 13px; }
 .card-head span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .card-head button { display: grid; place-items: center; width: 36px; height: 36px; margin: -4px; border-radius: 18px; }
@@ -164,28 +157,42 @@ svg { display: block; width: 18px; height: 18px; flex: none; }
 
 /* Only the planet */
 .is-immersive .card, .is-immersive .menu, .is-immersive .bar > :not(#immersive-toggle) { display: none; }
-.is-immersive .bar { opacity: 0.55; }
+.is-immersive .bar { width: auto; opacity: 0.55; }
 .is-immersive .bar:hover, .is-immersive .bar:focus-within { opacity: 1; }
 
-/* Medium panes: the card moves above the bar */
-.is-medium .card { bottom: calc(var(--lift) + var(--nav) + 68px); }
+/* Wide panes: folders on the left, settings and the note on the right, all in sight */
+/* Keeps the folder names readable over stars and over labels at the rim of the planet */
+[data-layout="wide"]:not(.is-immersive) .viewport::after { content: ""; position: absolute; z-index: 3; inset: 0 auto 0 0; width: 310px; background: linear-gradient(90deg, rgba(3, 3, 16, 0.86) 0, rgba(3, 3, 16, 0.72) 74%, transparent); pointer-events: none; }
+[data-layout="wide"] .dock { inset: 0; width: auto; display: block; pointer-events: none; }
+[data-layout="wide"] .bar { display: contents; }
+[data-layout="wide"] .dock > *, [data-layout="wide"] .bar > * { position: absolute; pointer-events: auto; }
+[data-layout="wide"] .folder-button { display: none; }
+[data-layout="wide"] .search { left: var(--gap); top: 20px; width: 232px; padding: 0 16px; justify-content: flex-start; border: 1px solid var(--edge); background: var(--glass); cursor: text; }
+[data-layout="wide"] .search:focus-within { box-shadow: inset 0 0 0 1.5px rgba(243, 182, 226, 0.75); }
+[data-layout="wide"] .search input { flex: 1; opacity: 1; font-size: 14px; }
+[data-layout="wide"] .bar-icon { display: grid; top: 20px; border: 1px solid var(--edge); background: var(--glass); }
+[data-layout="wide"] .bar-icon:hover, [data-layout="wide"] .bar-icon[aria-expanded="true"] { background: rgba(62, 60, 96, 0.85); }
+[data-layout="wide"] #view-button { right: calc(var(--gap) + 52px); }
+[data-layout="wide"] #immersive-toggle { right: var(--gap); }
+[data-layout="wide"] .menu--folders, [data-layout="wide"] .menu--search { left: var(--gap); top: 76px; width: 232px; padding: 0; border: 0; background: none; backdrop-filter: none; -webkit-backdrop-filter: none; animation: none; }
+[data-layout="wide"] .menu--search { width: 262px; }
+[data-layout="wide"] .menu-list { max-height: calc(var(--room, 600px) - 104px); }
+[data-layout="wide"] .menu-item { min-height: 42px; padding: 6px 16px; }
+[data-layout="wide"] .menu--folders .menu-item.is-active { background: var(--hover); color: #fff; }
+[data-layout="wide"] .menu--folders .menu-item.is-active .menu-item__note { color: var(--soft); }
+[data-layout="wide"] .menu--view { right: var(--gap); top: 76px; width: 320px; }
+[data-layout="wide"] .card { right: var(--gap); bottom: var(--lift); width: 320px; }
 
-/* Phones and narrow panes */
-.is-narrow { --gap: 12px; --lift: 12px; }
-.is-narrow .bar { left: var(--gap); right: var(--gap); transform: none; }
-.is-narrow.is-immersive .bar { left: auto; }
-.is-narrow .folder-button { flex: 1; min-width: 0; max-width: none; }
-.is-narrow .search { width: 44px; padding: 0; justify-content: center; background: none; cursor: pointer; }
-.is-narrow .search input { flex: 0; width: 0; opacity: 0; font-size: 16px; }
-.is-narrow .is-searching .search { flex: 1; width: auto; padding: 0 14px; background: rgba(0, 0, 0, 0.28); }
-.is-narrow .is-searching .search input { flex: 1; opacity: 1; }
-.is-narrow .is-searching > button { display: none; }
-.is-narrow .menu { left: 0; right: 0; width: auto; }
-.is-narrow .menu-item { min-height: 46px; }
-.is-narrow .card { left: var(--gap); right: var(--gap); width: auto; bottom: calc(var(--lift) + var(--nav) + 64px); }
-.is-narrow.has-menu .card { visibility: hidden; }
-.is-narrow .graph-label { font-size: 11px; }
-.is-narrow .graph-label--cluster { font-size: 13px; }
+/* Phones and narrow panes: the same column, but under the planet */
+[data-layout="narrow"] { --gap: 12px; --lift: 12px; }
+[data-layout="narrow"] .dock { left: var(--gap); width: auto; max-width: 460px; margin-inline: auto; }
+[data-layout="narrow"] .menu-list { max-height: max(140px, calc(var(--room, 600px) * 0.42)); }
+[data-layout="narrow"] .menu--view { max-height: calc(var(--room, 600px) * 0.62); overflow-y: auto; }
+[data-layout="narrow"] .search input { font-size: 16px; }
+[data-layout="narrow"] .card, [data-layout="narrow"] .menu { animation-name: panel-up; }
+@keyframes panel-up { from { opacity: 0; transform: translateY(20px); } }
+[data-layout="narrow"] .graph-label { font-size: 11px; }
+[data-layout="narrow"] .graph-label--cluster { font-size: 13px; }
 
 .loading-state { position: absolute; z-index: 9; inset: 0; display: grid; place-content: center; justify-items: center; gap: 18px; background: rgba(2, 4, 10, 0.86); color: var(--soft); }
 .loading-orbit { width: 46px; height: 46px; border: 1px solid rgba(255, 255, 255, 0.16); border-top-color: #f08bd7; border-radius: 50%; animation: orbit 900ms linear infinite; }
@@ -195,5 +202,5 @@ svg { display: block; width: 18px; height: 18px; flex: none; }
   *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
 }
 @media (prefers-reduced-transparency: reduce) {
-  .bar, .card { background: #131328; backdrop-filter: none; -webkit-backdrop-filter: none; }
+  .bar, .card, .menu { background: #131328; backdrop-filter: none; -webkit-backdrop-filter: none; }
 }

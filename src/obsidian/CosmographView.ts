@@ -12,6 +12,8 @@ import type CosmographPlugin from "./plugin";
 export const VIEW_TYPE_COSMOGRAPH = "cosmograph-3d-view";
 
 type Menu = "folders" | "search" | "view";
+/** wide: columns on both sides, everything in sight. side: one column on the right. narrow: the column is under the planet. */
+type Layout = "wide" | "side" | "narrow";
 
 const MAX_RESULTS = 7;
 
@@ -31,24 +33,24 @@ function viewMarkup(t: Translator) {
         <div class="empty-state" id="empty-state" hidden>${t("emptyVault")}</div>
       </section>
 
-      <aside class="card" id="note-panel" aria-live="polite" hidden>
-        <div class="card-head">
-          <i class="dot" id="panel-dot"></i>
-          <span id="panel-group"></span>
-          <button type="button" id="panel-close" data-icon="x" aria-label="${t("close")}"></button>
-        </div>
-        <h1 id="panel-title"></h1>
-        <div class="card-actions">
-          <button type="button" class="primary" id="panel-open"></button>
-          <button type="button" class="secondary" id="focus-button" aria-pressed="false"></button>
-        </div>
-        <div class="row" id="focus-controls" hidden>
-          <span>${t("steps")}</span>
-          ${switchMarkup("focus-depth", t("focusDepth"), [["1", "1", t("focusDepthOne")], ["2", "2", t("focusDepthTwo")], ["3", "3", t("focusDepthThree")]])}
-        </div>
-      </aside>
+      <div class="dock" id="dock">
+        <aside class="card" id="note-panel" aria-live="polite" hidden>
+          <div class="card-head">
+            <i class="dot" id="panel-dot"></i>
+            <span id="panel-group"></span>
+            <button type="button" id="panel-close" data-icon="x" aria-label="${t("close")}"></button>
+          </div>
+          <h1 id="panel-title"></h1>
+          <div class="card-actions">
+            <button type="button" class="primary" id="panel-open"></button>
+            <button type="button" class="secondary" id="focus-button" aria-pressed="false"></button>
+          </div>
+          <div class="row" id="focus-controls" hidden>
+            <span>${t("steps")}</span>
+            ${switchMarkup("focus-depth", t("focusDepth"), [["1", "1", t("focusDepthOne")], ["2", "2", t("focusDepthTwo")], ["3", "3", t("focusDepthThree")]])}
+          </div>
+        </aside>
 
-      <div class="bar" id="bar">
         <div class="menu menu--folders" id="folders-menu" role="dialog" aria-label="${t("folders")}" hidden>
           <div class="menu-list" id="group-list"></div>
         </div>
@@ -68,18 +70,20 @@ function viewMarkup(t: Translator) {
           <div class="row row--status"><span id="dock-status"></span><button type="button" id="refresh-button" data-icon="refresh-cw" aria-label="${t("refresh")}"></button></div>
         </div>
 
-        <button type="button" class="folder-button" id="folders-button" data-menu="folders" aria-expanded="false" aria-controls="folders-menu">
-          <i class="dot dot--all" id="folder-dot"></i>
-          <span class="folder-button__name" id="folder-name">${t("allNotes")}</span>
-          <span data-icon="chevron-up"></span>
-        </button>
-        <label class="search">
-          <span data-icon="search"></span>
-          <input id="search-input" type="search" placeholder="${t("searchNote")}" aria-label="${t("searchNote")}" aria-controls="search-results" autocomplete="off" spellcheck="false" />
-          <button type="button" id="search-clear" data-icon="x" aria-label="${t("clearSearch")}" hidden></button>
-        </label>
-        <button type="button" class="bar-icon" id="view-button" data-menu="view" data-icon="sliders-horizontal" aria-label="${t("view")}" title="${t("view")}" aria-expanded="false" aria-controls="view-menu"></button>
-        <button type="button" class="bar-icon" id="immersive-toggle" aria-pressed="false"></button>
+        <div class="bar" id="bar">
+          <button type="button" class="folder-button" id="folders-button" data-menu="folders" aria-expanded="false" aria-controls="folders-menu">
+            <i class="dot dot--all" id="folder-dot"></i>
+            <span class="folder-button__name" id="folder-name">${t("allNotes")}</span>
+            <span data-icon="chevron-up"></span>
+          </button>
+          <label class="search">
+            <span data-icon="search"></span>
+            <input id="search-input" type="search" placeholder="${t("searchNote")}" aria-label="${t("searchNote")}" aria-controls="search-results" autocomplete="off" spellcheck="false" />
+            <button type="button" id="search-clear" data-icon="x" aria-label="${t("clearSearch")}" hidden></button>
+          </label>
+          <button type="button" class="bar-icon" id="view-button" data-menu="view" data-icon="sliders-horizontal" aria-label="${t("view")}" title="${t("view")}" aria-expanded="false" aria-controls="view-menu"></button>
+          <button type="button" class="bar-icon" id="immersive-toggle" aria-pressed="false"></button>
+        </div>
       </div>
 
       <div class="loading-state" id="loading-state" hidden>
@@ -106,6 +110,9 @@ export class CosmographView extends ItemView {
   private currentFocusDepth = 1;
   private groupFilter: string | null = null;
   private openMenuName: Menu | null = null;
+  private layout: Layout = "side";
+  /** In the wide layout the settings stay open next to everything else. */
+  private isViewOpen = false;
   private results: GraphNode[] = [];
   private resultIndex = 0;
   private layoutObserver: ResizeObserver | null = null;
@@ -160,6 +167,8 @@ export class CosmographView extends ItemView {
     this.bindInterface();
     this.layoutObserver = new ResizeObserver(() => this.updateLayout());
     this.layoutObserver.observe(this.contentEl);
+    // A panel that opens or closes changes the height of the column.
+    this.layoutObserver.observe(this.find<HTMLElement>("#dock"));
     this.graph.setHandlers(
       (node) => this.showNode(node),
       (node, x, y) => this.showTooltip(node, x, y),
@@ -263,7 +272,12 @@ export class CosmographView extends ItemView {
 
     this.findAll<HTMLButtonElement>("[data-menu]").forEach((button) => button.addEventListener("click", () => {
       const menu = button.dataset.menu as Menu;
-      this.openMenu(this.openMenuName === menu ? null : menu);
+      if (this.layout === "wide" && menu === "view") {
+        this.isViewOpen = !this.isViewOpen;
+        this.showPanels();
+      } else {
+        this.openMenu(this.openMenuName === menu ? null : menu);
+      }
     }));
 
     searchInput.addEventListener("focus", () => {
@@ -325,7 +339,7 @@ export class CosmographView extends ItemView {
     this.setImmersive(false);
 
     this.shadow?.addEventListener("pointerdown", (event) => {
-      if (event.target instanceof Node && !this.find<HTMLElement>("#bar").contains(event.target)) this.openMenu(null);
+      if (event.target instanceof Node && !this.find<HTMLElement>("#dock").contains(event.target)) this.openMenu(null);
     });
     this.shadow?.addEventListener("keydown", (event) => {
       const keyboardEvent = event as KeyboardEvent;
@@ -346,6 +360,9 @@ export class CosmographView extends ItemView {
       const button = this.shadow?.querySelector<HTMLButtonElement>(`[data-menu="${this.openMenuName}"]`);
       this.openMenu(null);
       button?.focus();
+    } else if (this.layout === "wide" && this.isViewOpen) {
+      this.isViewOpen = false;
+      this.showPanels();
     } else if (this.isFocusMode) {
       this.setFocusMode(false);
     } else if (this.isImmersive) {
@@ -358,30 +375,79 @@ export class CosmographView extends ItemView {
 
   private openMenu(name: Menu | null) {
     this.openMenuName = name;
-    (["folders", "search", "view"] as const).forEach((menu) => {
-      this.find<HTMLElement>(`#${menu}-menu`).hidden = menu !== name;
-    });
-    this.findAll<HTMLButtonElement>("[data-menu]").forEach((button) => {
-      button.setAttribute("aria-expanded", String(button.dataset.menu === name));
-    });
-    this.shell?.classList.toggle("has-menu", name !== null);
-    if (name === "folders") {
-      this.shadow?.querySelector("#group-list .is-active")?.scrollIntoView({ block: "nearest" });
-    }
+    this.showPanels();
+    if (name === "folders") this.shadow?.querySelector("#group-list .is-active")?.scrollIntoView({ block: "nearest" });
   }
 
-  /** Adapts to the size of the pane and keeps the bar above the floating toolbar of the mobile app. */
+  private showPanels() {
+    const isWide = this.layout === "wide";
+    const visible: Record<Menu, boolean> = {
+      folders: isWide ? this.openMenuName !== "search" : this.openMenuName === "folders",
+      search: this.openMenuName === "search",
+      view: isWide ? this.isViewOpen : this.openMenuName === "view",
+    };
+    (["folders", "search", "view"] as const).forEach((menu) => {
+      this.find<HTMLElement>(`#${menu}-menu`).hidden = !visible[menu];
+    });
+    this.findAll<HTMLButtonElement>("[data-menu]").forEach((button) => {
+      button.setAttribute("aria-expanded", String(visible[button.dataset.menu as Menu]));
+    });
+    this.shell?.classList.toggle("has-menu", !isWide && this.openMenuName !== null);
+    this.frameSphere();
+  }
+
   private updateLayout() {
     if (!this.shell) return;
     const { width, height, bottom } = this.contentEl.getBoundingClientRect();
     if (width === 0 || height === 0) return;
-    this.shell.classList.toggle("is-narrow", width < 720);
-    this.shell.classList.toggle("is-medium", width >= 720 && width < 1240);
+    // The mobile app floats its toolbar over the view.
     const toolbar = this.contentEl.ownerDocument.querySelector(".mobile-navbar")?.getBoundingClientRect();
     const covered = toolbar && toolbar.height > 0 ? Math.max(0, bottom - toolbar.top) : 0;
     this.shell.style.setProperty("--nav", `${Math.round(Math.min(covered, height / 3))}px`);
     this.shell.style.setProperty("--room", `${Math.round(height - covered)}px`);
-    this.graph?.setVerticalShift(Math.round(width < 720 ? Math.min(120, height * 0.15) : 16));
+
+    const layout: Layout = width < 860 ? "narrow" : width < 1120 || height < 560 ? "side" : "wide";
+    if (layout !== this.layout || !this.shell.dataset.layout) {
+      this.layout = layout;
+      this.shell.dataset.layout = layout;
+      this.openMenuName = null;
+      this.showPanels();
+    }
+    this.frameSphere();
+  }
+
+  /** Gives the planet the area that the panels leave free, so nothing covers it. */
+  private frameSphere() {
+    if (!this.shell || !this.graph) return;
+    const { width, height, top, left } = this.contentEl.getBoundingClientRect();
+    if (width === 0 || height === 0) return;
+    const dock = this.find<HTMLElement>("#dock").getBoundingClientRect();
+    // Offsets, unlike client rectangles, do not depend on the animation of a panel that is sliding in.
+    const span = (selector: string) => {
+      const element = this.find<HTMLElement>(selector);
+      const start = dock.left - left + element.offsetLeft;
+      return element.offsetWidth === 0 ? null : { start, end: start + element.offsetWidth };
+    };
+    if (this.isImmersive) {
+      this.graph.setFreeArea({ x: 0, y: 0, width, height }, 1.15);
+      return;
+    }
+    if (this.layout === "narrow") {
+      this.graph.setFreeArea({ x: 0, y: 0, width, height: Math.max(120, dock.top - top) }, 1.1);
+      return;
+    }
+
+    const start = this.layout === "wide" ? (span("#folders-menu") ?? span("#search-menu"))?.end ?? 0 : 0;
+    const panels = this.layout === "wide" ? ["#view-menu", "#note-panel"] : ["#view-menu", "#folders-menu", "#search-menu", "#note-panel"];
+    const panelEdges = panels.map((panel) => span(panel)?.start).filter((edge) => edge !== undefined);
+    if (panelEdges.length > 0) {
+      const end = Math.min(...panelEdges);
+      this.graph.setFreeArea({ x: start, y: 0, width: end - start, height }, 1.3);
+    } else {
+      // In the middle of the view while there is enough room for that next to the folders.
+      const end = width - 2 * start > height * 0.9 ? width - start : width;
+      this.graph.setFreeArea({ x: start, y: 0, width: end - start, height }, 1);
+    }
   }
 
   private menuItem(name: string, note: string, dotColor: string | null) {
@@ -491,9 +557,11 @@ export class CosmographView extends ItemView {
       this.renamedNodeId = null;
       if (this.isFocusMode) this.setFocusMode(false);
       this.find<HTMLElement>("#note-panel").hidden = true;
+      this.frameSphere();
       return;
     }
     this.renderNodePanel(node);
+    this.frameSphere();
     if (this.isFocusMode) this.setFocusMode(true);
     else if (focusCamera) this.graph?.focusNode(node.id);
   }
@@ -628,6 +696,7 @@ export class CosmographView extends ItemView {
       this.find<HTMLElement>("#node-tooltip").hidden = true;
       this.openMenu(null);
     }
+    this.frameSphere();
   }
 
   private find<T extends Element>(selector: string) {

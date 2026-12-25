@@ -6,7 +6,7 @@ import { buildGraphLookup } from "../src/graph/lookup";
 import { createTranslator, detectLocale, formatClusterNotePath, formatCount, formatGraphStatus } from "../src/i18n";
 import { createLinkCollector, displayGroupName, findNotes, nodeMatches, sameGraphData } from "../src/graph/data";
 import { layoutSphere } from "../src/graph/layout";
-import { clampZoom, MAX_CAMERA_Z, MIN_CAMERA_Z, pinchZoom, rescaleZoom } from "../src/graph/zoom";
+import { clampZoom, frameArea, MAX_CAMERA_Z, MIN_CAMERA_Z, pinchZoom, planetDiameter, rescaleZoom } from "../src/graph/zoom";
 import { buildVaultGraph, groupNameFor } from "../src/obsidian/vaultGraph";
 import type { GraphData, GraphNode } from "../src/types";
 
@@ -286,4 +286,22 @@ test("puts the best search matches first", () => {
   assert.deepEqual(findNotes(notes, "plan", null, 9).map((node) => node.title), ["Plan", "Planet", "My plan", "Unplanned", "Other"]);
   assert.deepEqual(findNotes(notes, "plan", "A", 2).map((node) => node.title), ["Plan", "Planet"]);
   assert.deepEqual(findNotes(notes, "zzz", null, 9), []);
+});
+
+test("moves the planet to the free area and makes it as large as fits", () => {
+  const view = { width: 1400, height: 820 };
+  const whole = frameArea(view, { x: 0, y: 0, ...view }, 12, 1);
+  assert.deepEqual(whole, { x: 0, y: 0, zoom: 1 });
+
+  const free = { x: 0, y: 0, width: 1028, height: 820 };
+  const beside = frameArea(view, free, 12, 1.3);
+  assert.equal(beside.x, 186);
+  assert.ok(beside.zoom > 1.05);
+
+  for (const area of [free, { ...free, width: 520 }, { ...free, height: 300 }]) {
+    const { x, y, zoom } = frameArea(view, area, 12, 1.3);
+    const radius = (planetDiameter(view.height, 12) * zoom) / 2;
+    assert.ok(view.width / 2 - x + radius <= area.x + area.width);
+    assert.ok(view.height / 2 - y + radius <= area.y + area.height || zoom === 0.45);
+  }
 });
