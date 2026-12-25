@@ -6,6 +6,12 @@
 
 <p align="center"><strong>A living 3D spherical knowledge graph for Obsidian.</strong></p>
 
+<h1 align="center">🪐 4,000+ downloads</h1>
+
+<p align="center">
+  <strong>More than four thousand downloads in the official <a href="https://community.obsidian.md/plugins/cosmograph">Obsidian Community Plugins</a> directory.</strong>
+</p>
+
 <p align="center">
   Explore notes, links, folders, and clusters as an interactive cosmic atlas.<br />
   Built for visual thinkers who want their vault to feel like a world, not a diagram.
@@ -20,6 +26,7 @@
 </p>
 
 <p align="center">
+  <a href="https://community.obsidian.md/plugins/cosmograph"><img alt="Obsidian downloads" src="https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraw.githubusercontent.com%2Fobsidianmd%2Fobsidian-releases%2Fmaster%2Fcommunity-plugin-stats.json&query=%24.cosmograph.downloads&label=downloads&color=f08bd7&style=flat-square" /></a>
   <img alt="CosmoGraph beta status" src="https://img.shields.io/badge/status-Obsidian_plugin_beta-91a7ff?style=flat-square" />
   <img alt="TypeScript" src="https://img.shields.io/badge/TypeScript-5.9-6f8fd8?style=flat-square&logo=typescript&logoColor=white" />
   <img alt="Three.js" src="https://img.shields.io/badge/Three.js-WebGL-c58fb5?style=flat-square&logo=threedotjs&logoColor=white" />
