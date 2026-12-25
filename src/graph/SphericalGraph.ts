@@ -15,6 +15,7 @@ import {
 import { lineOpacity, noteLight, notePointScale, performanceProfileFor, sampleEvenly, type PerformanceProfile, type PerformanceTier } from "./performance";
 import { formatClusterNotePath, type Locale } from "../i18n";
 import { displayGroupName, nodeMatches } from "./data";
+import { layoutSphere } from "./layout";
 import { clampZoom, pinchZoom, rescaleZoom } from "./zoom";
 import type { GraphData, GraphNode } from "../types";
 
@@ -221,16 +222,8 @@ function terrainRadius(direction: THREE.Vector3) {
   return SPHERE_RADIUS + terrainProfile(direction).displacement;
 }
 
-const ANCHORS = [
-  new THREE.Vector3(0.45, -0.12, 2.9),
-  new THREE.Vector3(-1.85, 1.05, 2.15),
-  new THREE.Vector3(1.75, 1.35, 1.9),
-  new THREE.Vector3(-1.65, -1.45, 1.85),
-  new THREE.Vector3(1.75, -1.25, 1.6),
-  new THREE.Vector3(0.05, 2.45, 1.15),
-  new THREE.Vector3(-0.15, -2.5, 1.05),
-  new THREE.Vector3(2.6, 0.15, 0.65),
-].map((anchor) => anchor.normalize());
+/** Where the largest project folder is shown when the planet opens: in front, slightly to the right. */
+const FRONT_DIRECTION = new THREE.Vector3(0.45, -0.12, 2.9).normalize();
 
 function seededRandom(seed: number) {
   let value = seed >>> 0;
@@ -859,6 +852,7 @@ export class SphericalGraph {
     this.composer.setPixelRatio(pixelRatio);
     this.currentData = data;
     this.noteAdjacency = buildNoteAdjacency(data);
+    const isFirstLoad = this.nodePositions.size === 0;
     const previousSelectedId = this.selectedId;
     const previousFocusedId = this.focusedId;
     const previousPosition = previousSelectedId ? this.nodePositions.get(previousSelectedId) : undefined;
@@ -902,8 +896,9 @@ export class SphericalGraph {
     const calmColorByGroup = new Map<string, number>();
     const clusterNodes: GraphNode[] = [];
 
+    const layout = layoutSphere(orderedGroups, data.edges);
     orderedGroups.forEach(([groupName, notes], groupIndex) => {
-      const anchor = (ANCHORS[groupIndex] ?? this.fibonacciDirection(groupIndex, orderedGroups.length)).clone();
+      const anchor = layout.centers.get(groupName)!;
       const cluster: GraphNode = {
         id: `@cluster/${groupName}`,
         title: displayGroupName(groupName),
@@ -925,15 +920,8 @@ export class SphericalGraph {
       positions.set(cluster.id, anchor.clone().multiplyScalar(terrainRadius(anchor) + 0.045));
       if (groupIndex === 0) this.primaryNode = cluster;
 
-      const tangentA = new THREE.Vector3().crossVectors(anchor, Math.abs(anchor.y) > 0.88 ? new THREE.Vector3(1, 0, 0) : new THREE.Vector3(0, 1, 0)).normalize();
-      const tangentB = new THREE.Vector3().crossVectors(anchor, tangentA).normalize();
       notes.forEach((note, noteIndex) => {
-        const angle = noteIndex * Math.PI * (3 - Math.sqrt(5));
-        const spread = Math.min(1.08, 0.22 + Math.sqrt(noteIndex + 0.2) * 0.18);
-        const direction = anchor.clone()
-          .addScaledVector(tangentA, Math.cos(angle) * spread)
-          .addScaledVector(tangentB, Math.sin(angle) * spread)
-          .normalize();
+        const direction = layout.notes.get(note.id)!;
         const position = direction.multiplyScalar(terrainRadius(direction) + 0.035 + ((noteIndex % 3) - 1) * 0.022);
         positions.set(note.id, position);
       });
@@ -1002,6 +990,9 @@ export class SphericalGraph {
       });
     }
 
+    if (isFirstLoad && orderedGroups.length > 0) {
+      this.root.quaternion.setFromUnitVectors(layout.centers.get(orderedGroups[0][0])!, FRONT_DIRECTION);
+    }
     if (previousSelectedId && this.nodesById.has(previousSelectedId)) {
       this.selectedId = previousSelectedId;
       if (previousPosition) this.keepNodeInPlace(previousPosition, this.nodePositions.get(previousSelectedId)!);

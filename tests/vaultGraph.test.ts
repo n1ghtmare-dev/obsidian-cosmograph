@@ -5,6 +5,7 @@ import { lineOpacity, noteLight, notePointScale, performanceProfileFor, sampleEv
 import { buildGraphLookup } from "../src/graph/lookup";
 import { createTranslator, detectLocale, formatClusterNotePath, formatFocusSummary, formatGraphStatus } from "../src/i18n";
 import { createLinkCollector, displayGroupName, nodeMatches, sameGraphData } from "../src/graph/data";
+import { layoutSphere } from "../src/graph/layout";
 import { clampZoom, MAX_CAMERA_Z, MIN_CAMERA_Z, pinchZoom, rescaleZoom } from "../src/graph/zoom";
 import { buildVaultGraph, groupNameFor } from "../src/obsidian/vaultGraph";
 import type { GraphData, GraphNode } from "../src/types";
@@ -211,4 +212,61 @@ test("keeps the total light of a large vault constant", () => {
   }
   assert.equal(notePointScale(1_000_000), 0.3);
   assert.ok(Math.abs(9_000 * lineOpacity(9_000) - 1_500 * 0.25) < 1e-6);
+});
+
+function folderGroups(sizes: number[]) {
+  return sizes.map((size, folder): [string, GraphNode[]] => [`F${folder}`, Array.from({ length: size }, (_, index) => {
+    const path = `F${folder}/note ${index}.md`;
+    return { id: path, title: path, path, group: `F${folder}` };
+  })]);
+}
+
+test("fills the whole folder area instead of lining notes up on a ring", () => {
+  const groups = folderGroups([333, 333, 100, 5, 1]);
+  const layout = layoutSphere(groups, []);
+  for (const [name, notes] of groups.slice(0, 3)) {
+    const radius = layout.radii.get(name)!;
+    const distances = notes.map((note) => layout.notes.get(note.id)!.angleTo(layout.centers.get(name)!) / radius);
+    assert.ok(Math.max(...distances) <= 1.0001);
+    // The inner half of the radius holds about a quarter of the area.
+    const inner = distances.filter((distance) => distance < 0.5).length / notes.length;
+    assert.ok(inner > 0.17 && inner < 0.34, `${name}: ${inner}`);
+  }
+});
+
+test("keeps folders and notes apart", () => {
+  const groups = folderGroups([333, 200, 100, 50, 20, 5, 1, 1]);
+  const layout = layoutSphere(groups, []);
+  for (let i = 0; i < groups.length; i += 1) {
+    for (let j = i + 1; j < groups.length; j += 1) {
+      const [a, b] = [groups[i][0], groups[j][0]];
+      const gap = layout.centers.get(a)!.angleTo(layout.centers.get(b)!) - layout.radii.get(a)! - layout.radii.get(b)!;
+      assert.ok(gap > -0.06, `${a} ${b}: ${gap}`);
+    }
+  }
+  const places = [...layout.notes.values()];
+  const even = Math.sqrt((4 * Math.PI * 0.76) / places.length);
+  const nearest = places.map((place) => Math.min(...places.filter((other) => other !== place).map((other) => place.distanceTo(other))));
+  assert.ok(nearest.filter((distance) => distance > even * 0.6).length > places.length * 0.95);
+});
+
+test("brings linked notes closer and keeps places when a note is added", () => {
+  const groups = folderGroups([200, 200]);
+  const link = { source: "F0/note 0.md", target: "F0/note 1.md" };
+  const apart = layoutSphere(groups, []);
+  const linked = layoutSphere(groups, [link]);
+  const distance = (layout: typeof apart) => layout.notes.get(link.source)!.distanceTo(layout.notes.get(link.target)!);
+  assert.ok(distance(linked) < distance(apart));
+
+  const path = "F0/new.md";
+  const grown = layoutSphere([["F0", [...groups[0][1], { id: path, title: path, path, group: "F0" }]], groups[1]], []);
+  const moves = [...apart.notes].map(([id, place]) => place.angleTo(grown.notes.get(id)!)).sort((a, b) => a - b);
+  assert.ok(moves[Math.floor(moves.length / 2)] < 0.06, String(moves[Math.floor(moves.length / 2)]));
+  assert.deepEqual(layoutSphere(groups, []).notes, apart.notes);
+});
+
+test("handles an empty vault and a single note", () => {
+  assert.equal(layoutSphere([], []).notes.size, 0);
+  const place = layoutSphere(folderGroups([1]), []).notes.get("F0/note 0.md")!;
+  assert.ok(Math.abs(place.length() - 1) < 1e-9);
 });
