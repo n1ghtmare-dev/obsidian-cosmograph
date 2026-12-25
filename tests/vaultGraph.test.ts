@@ -3,8 +3,8 @@ import test from "node:test";
 import { buildNoteAdjacency, focusDistances, focusedNoteCount, normalizeFocusDepth } from "../src/graph/focus";
 import { glowFactor, lineOpacity, noteLight, notePointScale, performanceProfileFor, sampleEvenly } from "../src/graph/performance";
 import { buildGraphLookup } from "../src/graph/lookup";
-import { createTranslator, detectLocale, formatClusterNotePath, formatFocusSummary, formatGraphStatus } from "../src/i18n";
-import { createLinkCollector, displayGroupName, nodeMatches, sameGraphData } from "../src/graph/data";
+import { createTranslator, detectLocale, formatClusterNotePath, formatCount, formatGraphStatus } from "../src/i18n";
+import { createLinkCollector, displayGroupName, findNotes, nodeMatches, sameGraphData } from "../src/graph/data";
 import { layoutSphere } from "../src/graph/layout";
 import { clampZoom, MAX_CAMERA_Z, MIN_CAMERA_Z, pinchZoom, rescaleZoom } from "../src/graph/zoom";
 import { buildVaultGraph, groupNameFor } from "../src/obsidian/vaultGraph";
@@ -118,11 +118,11 @@ test("uses English by default and detects Russian Obsidian locales", () => {
 });
 
 test("translates interface copy and formats localized counts", () => {
-  assert.equal(createTranslator("en")("sceneSettings"), "Scene settings");
-  assert.equal(createTranslator("ru")("sceneSettings"), "Настройки сцены");
+  assert.equal(createTranslator("en")("allNotes"), "All notes");
+  assert.equal(createTranslator("ru")("allNotes"), "Все заметки");
   assert.equal(formatGraphStatus("en", 1, 2), "1 note · 2 links");
   assert.equal(formatGraphStatus("ru", 2, 5), "2 заметки · 5 связей");
-  assert.equal(formatFocusSummary("ru", 21), "21 заметка в фокусе");
+  assert.equal(formatCount("ru", 21, "note"), "21 заметка");
   assert.equal(formatClusterNotePath("en", 3), "3 notes in cluster");
 });
 
@@ -278,4 +278,12 @@ test("reads the glow setting and falls back to the original look", () => {
   assert.equal(glowFactor(-5), 0);
   assert.equal(glowFactor(undefined), 1);
   assert.equal(glowFactor(Number.NaN), 1);
+});
+
+test("puts the best search matches first", () => {
+  const note = (title: string, group = "A"): GraphNode => ({ id: `${group}/${title}`, title, path: `${group}/${title}.md`, group });
+  const notes = [note("Unplanned"), note("My plan"), note("Planet"), note("Plan"), note("Other", "Plans"), note("Else")];
+  assert.deepEqual(findNotes(notes, "plan", null, 9).map((node) => node.title), ["Plan", "Planet", "My plan", "Unplanned", "Other"]);
+  assert.deepEqual(findNotes(notes, "plan", "A", 2).map((node) => node.title), ["Plan", "Planet"]);
+  assert.deepEqual(findNotes(notes, "zzz", null, 9), []);
 });

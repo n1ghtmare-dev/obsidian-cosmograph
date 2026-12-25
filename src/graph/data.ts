@@ -47,3 +47,19 @@ export function nodeMatches(node: GraphNode, search: string, group: string | nul
     || node.path.toLocaleLowerCase().includes(search)
     || node.group.toLocaleLowerCase().includes(search);
 }
+
+/** Best matches first: the title starts with the query, a word starts with it, the title or the path contains it. */
+export function findNotes(nodes: readonly GraphNode[], query: string, group: string | null, limit: number) {
+  const ranked: Array<{ node: GraphNode; rank: number }> = [];
+  for (const node of nodes) {
+    if (!nodeMatches(node, query, group)) continue;
+    const title = node.title.toLocaleLowerCase();
+    const at = title.indexOf(query);
+    const rank = at === 0 ? 0 : at > 0 && /[^\p{L}\p{N}]/u.test(title[at - 1]) ? 1 : at > 0 ? 2 : 3;
+    ranked.push({ node, rank });
+  }
+  return ranked
+    .sort((a, b) => a.rank - b.rank || a.node.title.length - b.node.title.length || a.node.title.localeCompare(b.node.title))
+    .slice(0, limit)
+    .map(({ node }) => node);
+}

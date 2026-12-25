@@ -636,6 +636,7 @@ export class SphericalGraph {
   private graphLineMaterial: THREE.LineBasicMaterial | null = null;
   private graphLineOpacity = 0.25;
   private noteGlow = 1;
+  private verticalShift = 0;
   private focusedId: string | null = null;
   private focusDepth: FocusDepth = 1;
   private focusNodeDistances = new Map<string, number>();
@@ -1096,6 +1097,22 @@ export class SphericalGraph {
     const position = this.nodePositions.get(id);
     if (!position) return;
     this.selectedId = id;
+    this.turnTo(position);
+    this.applyVisualState();
+  }
+
+  /** Brings a folder to the front without selecting it. */
+  showGroup(group: string) {
+    const position = this.nodePositions.get(`@cluster/${group}`);
+    if (position) this.turnTo(position);
+  }
+
+  getGroupColor(group: string) {
+    const colors = this.sphereStyle === "radiant" ? this.radiantColorsByGroup : this.calmColorsByGroup;
+    return `#${(colors.get(group) ?? RADIANT_PRIMARY_COLOR).toString(16).padStart(6, "0")}`;
+  }
+
+  private turnTo(position: THREE.Vector3) {
     this.autoRotate = false;
     this.velocityX = 0;
     this.velocityY = 0;
@@ -1109,7 +1126,6 @@ export class SphericalGraph {
     this.focusDuration = THREE.MathUtils.clamp(0.52 + turnAngle * 0.3, 0.68, 1.38);
     this.focusing = !this.reducedMotion && turnAngle > 0.002;
     if (!this.focusing) this.root.quaternion.copy(this.focusEnd);
-    this.applyVisualState();
   }
 
   private startCameraTween(target: number, duration: number) {
@@ -2638,6 +2654,13 @@ export class SphericalGraph {
     return null;
   }
 
+  /** Moves the planet up by this many pixels to make room for the interface below it. */
+  setVerticalShift(pixels: number) {
+    if (pixels === this.verticalShift) return;
+    this.verticalShift = pixels;
+    this.resize();
+  }
+
   private resize() {
     const parent = this.canvas.parentElement ?? this.canvas;
     const width = parent.clientWidth;
@@ -2650,7 +2673,7 @@ export class SphericalGraph {
     this.camera.position.z = rescaleZoom(this.camera.position.z, previousDefaultZ, this.defaultCameraZ);
     this.cameraTweenStart = rescaleZoom(this.cameraTweenStart, previousDefaultZ, this.defaultCameraZ);
     this.cameraTweenEnd = rescaleZoom(this.cameraTweenEnd, previousDefaultZ, this.defaultCameraZ);
-    this.camera.updateProjectionMatrix();
+    this.camera.setViewOffset(width, height, 0, this.verticalShift, width, height);
     this.renderer.setSize(width, height, false);
     this.composer.setSize(width, height);
     this.labelRenderer.setSize(width, height);

@@ -1,174 +1,86 @@
-import { ItemView, TFile, WorkspaceLeaf } from "obsidian";
-import cosmographStyles from "../style.css";
+import { ItemView, setIcon, TFile, WorkspaceLeaf } from "obsidian";
+import interfaceStyles from "./ui.css";
 import { SphericalGraph, type LabelMode, type SphereStyle } from "../graph/SphericalGraph";
-import { sameGraphData } from "../graph/data";
+import { findNotes, sameGraphData } from "../graph/data";
 import { glowFactor } from "../graph/performance";
 import { buildGraphLookup, type GraphLookup } from "../graph/lookup";
-import { formatFocusSummary, formatGraphStatus, type Translator } from "../i18n";
+import { formatCount, formatGraphStatus, type Translator } from "../i18n";
 import type { GraphData, GraphNode } from "../types";
 import { buildVaultGraph } from "./vaultGraph";
 import type CosmographPlugin from "./plugin";
 
 export const VIEW_TYPE_COSMOGRAPH = "cosmograph-3d-view";
 
-const PLUGIN_STYLES = `
-  :host { display: block; width: 100%; height: 100%; }
-  #app { width: 100%; height: 100%; }
-  .app-shell--obsidian {
-    width: 100%;
-    height: 100%;
-    min-height: 0;
-    color-scheme: dark;
-    color: #e9edf4;
-    font-family: "Avenir Next", Avenir, "SF Pro Display", system-ui, sans-serif;
-    font-synthesis: none;
-    text-rendering: optimizeLegibility;
-    --accent: #f08bd7;
-    --surface: rgba(7, 9, 16, 0.91);
-    --line: rgba(171, 184, 214, 0.12);
-    --muted: #858b99;
-    --radius: 14px;
-  }
-  .panel-open {
-    width: 100%;
-    min-height: 34px;
-    margin: 0 0 4px;
-    border: 1px solid rgba(216, 157, 196, 0.18);
-    border-radius: 9px;
-    background: rgba(185, 123, 160, 0.1);
-    color: #e5c8da;
-    cursor: pointer;
-    font-size: 9px;
-  }
-  .panel-open:hover { background: rgba(185, 123, 160, 0.18); color: #fff0f8; }
-  .panel-open[hidden] { display: none; }
-  .recent-block li { cursor: pointer; }
-  .recent-block li:focus-visible { outline: 1px solid rgba(240, 139, 215, 0.62); outline-offset: 1px; }
-  .empty-state {
-    position: absolute;
-    z-index: 3;
-    inset: 0;
-    display: grid;
-    place-content: center;
-    padding: 32px;
-    color: #959cab;
-    text-align: center;
-    font-size: 12px;
-    pointer-events: none;
-  }
-  .empty-state[hidden] { display: none; }
-  .app-shell--obsidian .scene-settings { right: 22px; }
-  @media (max-width: 760px) {
-    .app-shell--obsidian .scene-settings { right: 14px; }
-  }
-`;
+type Menu = "folders" | "search" | "view";
+
+const MAX_RESULTS = 7;
+
+function switchMarkup(name: string, label: string, options: Array<[value: string, text: string, hint?: string]>) {
+  const buttons = options.map(([value, text, hint]) => (
+    `<button type="button" data-${name}="${value}" aria-pressed="false"${hint ? ` aria-label="${hint}"` : ""}>${text}</button>`
+  ));
+  return `<div class="switch" role="group" aria-label="${label}">${buttons.join("")}</div>`;
+}
 
 function viewMarkup(t: Translator) {
   return `
-    <main class="app-shell app-shell--obsidian">
-      <div class="scene-settings" id="scene-settings">
-        <button class="scene-settings__trigger" id="scene-settings-trigger" type="button" aria-label="${t("sceneSettings")}" aria-controls="scene-settings-menu" aria-expanded="false" title="${t("sceneSettings")}"><span aria-hidden="true"></span><span aria-hidden="true"></span><span aria-hidden="true"></span></button>
-        <div class="scene-settings__menu" id="scene-settings-menu" role="dialog" aria-label="${t("sceneSettings")}" hidden>
-          <div class="scene-settings__heading">
-            <span>${t("sceneSettings")}</span>
-            <small>${t("controls")}</small>
-          </div>
-          <div class="scene-settings__row scene-settings__row--labels">
-            <span class="scene-settings__copy"><strong>${t("nodeLabels")}</strong><small>${t("nodeLabelsDescription")}</small></span>
-            <div class="label-mode-switch" role="group" aria-label="${t("labelMode")}">
-              <button type="button" data-label-mode="none" aria-pressed="false">${t("none")}</button>
-              <button type="button" data-label-mode="important" aria-pressed="true" class="is-active">${t("important")}</button>
-              <button type="button" data-label-mode="all" aria-pressed="false">${t("all")}</button>
-            </div>
-          </div>
-          <div class="scene-settings__row scene-settings__row--clusters">
-            <span class="scene-settings__copy"><strong>${t("clusterDepth")}</strong><small>${t("clusterDepthDescription")}</small></span>
-            <div class="cluster-depth-switch" role="group" aria-label="${t("clusterFolderDepth")}">
-              <button type="button" data-group-depth="1" aria-label="${t("folderDepthOne")}" aria-pressed="true" class="is-active">1</button>
-              <button type="button" data-group-depth="2" aria-label="${t("folderDepthTwo")}" aria-pressed="false">2</button>
-              <button type="button" data-group-depth="3" aria-label="${t("folderDepthThree")}" aria-pressed="false">3</button>
-            </div>
-          </div>
-          <label class="scene-settings__row scene-settings__row--glow">
-            <span class="scene-settings__copy"><strong>${t("noteGlow")}</strong><small>${t("noteGlowDescription")}</small></span>
-            <output id="note-glow-value" for="note-glow">100%</output>
-            <input id="note-glow" type="range" min="0" max="200" step="10" value="100" aria-label="${t("noteGlow")}" />
-          </label>
-          <div class="scene-settings__actions">
-            <button class="scene-menu-action" id="cosmic-background-toggle" type="button" aria-pressed="false">
-              <span><strong>${t("cosmicBackground")}</strong><small>${t("cosmicBackgroundDescription")}</small></span>
-              <span class="scene-menu-action__value">${t("enable")}</span>
-            </button>
-            <button class="scene-menu-action" id="immersive-toggle" type="button" aria-pressed="false">
-              <span><strong>${t("scene")}</strong><small id="immersive-state">${t("hideInterface")}</small></span>
-              <span class="scene-menu-action__value">${t("enable")}</span>
-            </button>
-            <button class="scene-menu-action" id="refresh-button" type="button">
-              <span><strong>${t("refresh")}</strong><small>${t("refreshDescription")}</small></span>
-              <span class="scene-menu-action__value">${t("run")}</span>
-            </button>
-          </div>
-        </div>
-      </div>
-
-      <header class="topbar">
-        <div class="brand" aria-label="CosmoGraph">
-          <span class="brand-mark" aria-hidden="true"><span></span></span>
-          <span class="brand-copy"><strong>CosmoGraph</strong><small>${t("tagline")}</small></span>
-        </div>
-      </header>
-
-      <aside class="library-sidebar" aria-label="${t("vaultSections")}">
-        <nav id="group-list"></nav>
-        <label class="search-field">
-          <span class="sr-only">${t("searchNote")}</span>
-          <input id="search-input" type="search" placeholder="${t("searchNotes")}" autocomplete="off" />
-          <span class="search-shortcut" aria-hidden="true">⌘F</span>
-        </label>
-      </aside>
-
+    <main class="app-shell">
       <section class="viewport" aria-label="${t("graphView")}">
         <canvas id="graph-canvas"></canvas>
         <div class="node-tooltip" id="node-tooltip" role="tooltip" hidden></div>
         <div class="empty-state" id="empty-state" hidden>${t("emptyVault")}</div>
       </section>
 
-      <aside class="note-panel" id="note-panel" aria-live="polite" hidden>
-        <div class="panel-heading">
-          <span class="panel-swatch" aria-hidden="true"></span>
-          <p class="panel-group" id="panel-group"></p>
-          <button class="panel-close" id="panel-close" type="button" aria-label="${t("close")}">${t("close")}</button>
+      <aside class="card" id="note-panel" aria-live="polite" hidden>
+        <div class="card-head">
+          <i class="dot" id="panel-dot"></i>
+          <span id="panel-group"></span>
+          <button type="button" id="panel-close" data-icon="x" aria-label="${t("close")}"></button>
         </div>
         <h1 id="panel-title"></h1>
-        <p class="panel-path" id="panel-path"></p>
-        <p class="panel-preview" id="panel-preview" hidden></p>
-        <button class="panel-open" id="panel-open" type="button">${t("openNote")}</button>
-        <div class="focus-controls" id="focus-controls">
-          <span class="focus-controls__copy"><strong>${t("neighborhood")}</strong><small id="focus-summary">${t("nearestLinks")}</small></span>
-          <div class="focus-depth-switch" role="group" aria-label="${t("focusDepth")}">
-            <button type="button" data-focus-depth="1" aria-label="${t("focusDepthOne")}" aria-pressed="true" class="is-active">1</button>
-            <button type="button" data-focus-depth="2" aria-label="${t("focusDepthTwo")}" aria-pressed="false">2</button>
-            <button type="button" data-focus-depth="3" aria-label="${t("focusDepthThree")}" aria-pressed="false">3</button>
-          </div>
+        <div class="card-actions">
+          <button type="button" class="primary" id="panel-open"></button>
+          <button type="button" class="secondary" id="focus-button" aria-pressed="false"></button>
         </div>
-        <dl class="panel-meta">
-          <div><dt id="metric-label-a">${t("incomingLinks")}</dt><dd id="metric-value-a">0</dd></div>
-          <div><dt id="metric-label-b">${t("outgoingLinks")}</dt><dd id="metric-value-b">0</dd></div>
-        </dl>
-        <div class="recent-block">
-          <p>${t("relatedNotes")}</p>
-          <ul id="recent-notes"></ul>
+        <div class="row" id="focus-controls" hidden>
+          <span>${t("steps")}</span>
+          ${switchMarkup("focus-depth", t("focusDepth"), [["1", "1", t("focusDepthOne")], ["2", "2", t("focusDepthTwo")], ["3", "3", t("focusDepthThree")]])}
         </div>
       </aside>
 
-      <footer class="view-dock" aria-label="${t("displayMode")}">
-        <div class="sphere-style-switch" role="group" aria-label="${t("sphereStyle")}">
-          <button type="button" data-sphere-style="calm" aria-pressed="false">${t("calm")}</button>
-          <button type="button" data-sphere-style="radiant" aria-pressed="true">${t("radiant")}</button>
+      <div class="bar" id="bar">
+        <div class="menu menu--folders" id="folders-menu" role="dialog" aria-label="${t("folders")}" hidden>
+          <div class="menu-list" id="group-list"></div>
         </div>
-        <button type="button" id="focus-button" aria-pressed="false">${t("focus")}</button>
-        <span id="dock-status">${t("loading")}</span>
-      </footer>
+        <div class="menu menu--search" id="search-menu" hidden>
+          <div class="menu-list" id="search-results" role="listbox" aria-label="${t("searchNotes")}"></div>
+        </div>
+        <div class="menu menu--view" id="view-menu" role="dialog" aria-label="${t("view")}" hidden>
+          <div class="row"><span>${t("planet")}</span>${switchMarkup("sphere-style", t("sphereStyle"), [["calm", t("calm")], ["radiant", t("radiant")]])}</div>
+          <div class="row"><span>${t("labels")}</span>${switchMarkup("label-mode", t("labels"), [["none", t("none")], ["important", t("important")], ["all", t("all")]])}</div>
+          <div class="row"><span>${t("splitFolders")}</span>${switchMarkup("group-depth", t("clusterFolderDepth"), [["1", "1", t("folderDepthOne")], ["2", "2", t("folderDepthTwo")], ["3", "3", t("folderDepthThree")]])}</div>
+          <label class="row row--glow">
+            <span>${t("noteGlow")}</span>
+            <output id="note-glow-value" for="note-glow">100%</output>
+            <input id="note-glow" type="range" min="0" max="200" step="10" value="100" />
+          </label>
+          <div class="row"><span>${t("cosmicBackground")}</span><button type="button" class="toggle" id="cosmic-background-toggle" role="switch" aria-checked="false" aria-label="${t("cosmicBackground")}"></button></div>
+          <div class="row row--status"><span id="dock-status"></span><button type="button" id="refresh-button" data-icon="refresh-cw" aria-label="${t("refresh")}"></button></div>
+        </div>
+
+        <button type="button" class="folder-button" id="folders-button" data-menu="folders" aria-expanded="false" aria-controls="folders-menu">
+          <i class="dot dot--all" id="folder-dot"></i>
+          <span class="folder-button__name" id="folder-name">${t("allNotes")}</span>
+          <span data-icon="chevron-up"></span>
+        </button>
+        <label class="search">
+          <span data-icon="search"></span>
+          <input id="search-input" type="search" placeholder="${t("searchNote")}" aria-label="${t("searchNote")}" aria-controls="search-results" autocomplete="off" spellcheck="false" />
+          <button type="button" id="search-clear" data-icon="x" aria-label="${t("clearSearch")}" hidden></button>
+        </label>
+        <button type="button" class="bar-icon" id="view-button" data-menu="view" data-icon="sliders-horizontal" aria-label="${t("view")}" title="${t("view")}" aria-expanded="false" aria-controls="view-menu"></button>
+        <button type="button" class="bar-icon" id="immersive-toggle" aria-pressed="false"></button>
+      </div>
 
       <div class="loading-state" id="loading-state" hidden>
         <div class="loading-orbit" aria-hidden="true"></div>
@@ -193,6 +105,10 @@ export class CosmographView extends ItemView {
   private isFocusMode = false;
   private currentFocusDepth = 1;
   private groupFilter: string | null = null;
+  private openMenuName: Menu | null = null;
+  private results: GraphNode[] = [];
+  private resultIndex = 0;
+  private layoutObserver: ResizeObserver | null = null;
 
   constructor(leaf: WorkspaceLeaf, private readonly plugin: CosmographPlugin) {
     super(leaf);
@@ -218,7 +134,7 @@ export class CosmographView extends ItemView {
     const host = this.contentEl.createDiv({ cls: "cosmograph-host", attr: { "data-ignore-swipe": "true" } });
     this.shadow = host.attachShadow({ mode: "open" });
     const sheet = new CSSStyleSheet();
-    sheet.replaceSync(`${cosmographStyles}\n${PLUGIN_STYLES}`);
+    sheet.replaceSync(interfaceStyles);
     this.shadow.adoptedStyleSheets = [sheet];
     const mount = createDiv();
     mount.id = "app";
@@ -242,10 +158,13 @@ export class CosmographView extends ItemView {
     }
 
     this.bindInterface();
+    this.layoutObserver = new ResizeObserver(() => this.updateLayout());
+    this.layoutObserver.observe(this.contentEl);
     this.graph.setHandlers(
       (node) => this.showNode(node),
       (node, x, y) => this.showTooltip(node, x, y),
       () => {
+        this.updateLayout();
         if (this.refreshWhenShown) this.refreshGraph(false);
       },
     );
@@ -264,6 +183,8 @@ export class CosmographView extends ItemView {
 
   async onClose() {
     if (this.refreshTimer !== null) window.clearTimeout(this.refreshTimer);
+    this.layoutObserver?.disconnect();
+    this.layoutObserver = null;
     this.graph?.destroy();
     this.graph = null;
     this.shadow = null;
@@ -294,11 +215,8 @@ export class CosmographView extends ItemView {
       try {
         const nextGraph = buildVaultGraph(this.app, this.plugin.preferences.groupDepth);
         const isFirstLoad = this.currentGraph.nodes.length === 0;
-        if (!isFirstLoad && sameGraphData(this.currentGraph, nextGraph)) {
-          // Only the text changed: the scene is up to date, the preview may not be.
-          if (this.currentNode) void this.updateNodePreview(this.currentNode);
-          return;
-        }
+        // Only the text of a note changed: the scene is up to date.
+        if (!isFirstLoad && sameGraphData(this.currentGraph, nextGraph)) return;
         this.currentGraph = nextGraph;
         this.currentLookup = buildGraphLookup(this.currentGraph);
         const previousId = this.currentNode?.id;
@@ -313,8 +231,7 @@ export class CosmographView extends ItemView {
         );
         this.find<HTMLElement>("#dock-status").textContent = status;
         this.find<HTMLElement>("#empty-state").hidden = this.currentGraph.nodes.length > 0;
-        if (isFirstLoad) this.showNode(graph.getPrimaryNode());
-        else this.restoreNode(currentId ? graph.getNode(currentId) : null);
+        if (!isFirstLoad) this.restoreNode(currentId ? graph.getNode(currentId) : null);
       } finally {
         loadingState.hidden = true;
       }
@@ -337,78 +254,143 @@ export class CosmographView extends ItemView {
       return;
     }
     this.renderNodePanel(node);
-    if (this.isFocusMode) this.showFocusSummary(this.graph?.getFocusedNoteCount() ?? 0);
   }
 
   private bindInterface() {
+    this.findAll<HTMLElement>("[data-icon]").forEach((element) => setIcon(element, element.dataset.icon!));
     const searchInput = this.find<HTMLInputElement>("#search-input");
-    const immersiveToggle = this.find<HTMLButtonElement>("#immersive-toggle");
-    const cosmicBackgroundToggle = this.find<HTMLButtonElement>("#cosmic-background-toggle");
-    const sceneSettings = this.find<HTMLElement>("#scene-settings");
-    const sceneSettingsTrigger = this.find<HTMLButtonElement>("#scene-settings-trigger");
-    const sceneSettingsMenu = this.find<HTMLElement>("#scene-settings-menu");
-    const labelModeButtons = this.findAll<HTMLButtonElement>("[data-label-mode]");
-    const groupDepthButtons = this.findAll<HTMLButtonElement>("[data-group-depth]");
-    const focusDepthButtons = this.findAll<HTMLButtonElement>("[data-focus-depth]");
-    const sphereStyleButtons = this.findAll<HTMLButtonElement>("[data-sphere-style]");
-
-    searchInput.addEventListener("input", () => this.graph?.setSearch(searchInput.value));
-    this.find<HTMLButtonElement>("#panel-close").addEventListener("click", () => this.showNode(null));
-    this.find<HTMLButtonElement>("#panel-open").addEventListener("click", () => void this.openCurrentNote());
-    this.find<HTMLButtonElement>("#refresh-button").addEventListener("click", () => {
-      this.setSettingsOpen(false);
-      this.refreshGraph();
-    });
-    this.find<HTMLButtonElement>("#focus-button").addEventListener("click", () => {
-      const target = this.currentNode ?? this.graph?.getPrimaryNode();
-      if (target) this.setFocusMode(!this.isFocusMode, target);
-    });
-    focusDepthButtons.forEach((button) => button.addEventListener("click", () => {
-      this.setFocusDepth(Number(button.dataset.focusDepth));
-      if (!this.isFocusMode && this.currentNode) this.setFocusMode(true, this.currentNode);
-    }));
     const noteGlow = this.find<HTMLInputElement>("#note-glow");
+
+    this.findAll<HTMLButtonElement>("[data-menu]").forEach((button) => button.addEventListener("click", () => {
+      const menu = button.dataset.menu as Menu;
+      this.openMenu(this.openMenuName === menu ? null : menu);
+    }));
+
+    searchInput.addEventListener("focus", () => {
+      this.find<HTMLElement>("#bar").classList.add("is-searching");
+      this.search(searchInput.value);
+    });
+    searchInput.addEventListener("blur", () => this.updateSearchState());
+    searchInput.addEventListener("input", () => this.search(searchInput.value));
+    searchInput.addEventListener("keydown", (event) => {
+      if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+        event.preventDefault();
+        this.markResult(this.resultIndex + (event.key === "ArrowDown" ? 1 : -1));
+      } else if (event.key === "Enter" && this.results[this.resultIndex]) {
+        event.preventDefault();
+        this.chooseResult(this.results[this.resultIndex]);
+      }
+    });
+    this.find<HTMLButtonElement>("#search-clear").addEventListener("click", (event) => {
+      event.preventDefault();
+      this.clearSearch();
+    });
+
+    this.find<HTMLButtonElement>("#panel-close").addEventListener("click", () => {
+      this.graph?.clearFocus(true);
+      this.showNode(null);
+    });
+    this.find<HTMLButtonElement>("#panel-open").addEventListener("click", () => {
+      const node = this.currentNode;
+      if (node?.kind === "cluster") this.chooseGroup(this.groupFilter === node.group ? null : node.group);
+      else void this.openCurrentNote();
+    });
+    this.find<HTMLButtonElement>("#focus-button").addEventListener("click", () => this.setFocusMode(!this.isFocusMode));
+    this.findAll<HTMLButtonElement>("[data-focus-depth]").forEach((button) => button.addEventListener("click", () => {
+      this.setFocusDepth(Number(button.dataset.focusDepth));
+    }));
+
+    this.findAll<HTMLButtonElement>("[data-sphere-style]").forEach((button) => button.addEventListener("click", () => {
+      this.setSphereStyle(button.dataset.sphereStyle as SphereStyle, true);
+    }));
+    this.findAll<HTMLButtonElement>("[data-label-mode]").forEach((button) => button.addEventListener("click", () => {
+      this.setLabelMode(button.dataset.labelMode as LabelMode, true);
+    }));
+    this.findAll<HTMLButtonElement>("[data-group-depth]").forEach((button) => button.addEventListener("click", () => {
+      this.setGroupDepth(Number(button.dataset.groupDepth), true);
+    }));
     noteGlow.addEventListener("input", () => this.setNoteGlow(noteGlow.valueAsNumber));
     noteGlow.addEventListener("change", () => {
       this.plugin.preferences.noteGlow = noteGlow.valueAsNumber;
       void this.plugin.saveSettings();
     });
-    immersiveToggle.addEventListener("click", () => this.setImmersive(!this.isImmersive));
-    cosmicBackgroundToggle.addEventListener("click", () => {
-      this.setCosmicBackground(cosmicBackgroundToggle.getAttribute("aria-pressed") !== "true", true);
+    this.find<HTMLButtonElement>("#cosmic-background-toggle").addEventListener("click", () => {
+      this.setCosmicBackground(!this.plugin.preferences.cosmicBackground, true);
     });
-    sceneSettingsTrigger.addEventListener("click", () => this.setSettingsOpen(sceneSettingsMenu.hidden));
-    labelModeButtons.forEach((button) => button.addEventListener("click", () => {
-      this.setLabelMode(button.dataset.labelMode as LabelMode, true);
-    }));
-    groupDepthButtons.forEach((button) => button.addEventListener("click", () => {
-      this.setGroupDepth(Number(button.dataset.groupDepth), true);
-    }));
+    this.find<HTMLButtonElement>("#refresh-button").addEventListener("click", () => {
+      this.openMenu(null);
+      this.refreshGraph();
+    });
+    this.find<HTMLButtonElement>("#immersive-toggle").addEventListener("click", () => this.setImmersive(!this.isImmersive));
+    this.setImmersive(false);
+
     this.shadow?.addEventListener("pointerdown", (event) => {
-      if (!sceneSettingsMenu.hidden && event.target instanceof Node && !sceneSettings.contains(event.target)) {
-        this.setSettingsOpen(false);
-      }
+      if (event.target instanceof Node && !this.find<HTMLElement>("#bar").contains(event.target)) this.openMenu(null);
     });
-    sphereStyleButtons.forEach((button) => button.addEventListener("click", () => {
-      this.setSphereStyle(button.dataset.sphereStyle as SphereStyle, true);
-    }));
     this.shadow?.addEventListener("keydown", (event) => {
       const keyboardEvent = event as KeyboardEvent;
-      if (keyboardEvent.key === "Escape") {
-        if (!sceneSettingsMenu.hidden) {
-          this.setSettingsOpen(false);
-          sceneSettingsTrigger.focus();
-        } else if (this.isFocusMode) {
-          this.setFocusMode(false);
-        } else if (this.isImmersive) {
-          this.setImmersive(false);
-        }
-      }
+      if (keyboardEvent.key === "Escape") this.stepBack();
       if ((keyboardEvent.metaKey || keyboardEvent.ctrlKey) && keyboardEvent.key.toLowerCase() === "f") {
         keyboardEvent.preventDefault();
         searchInput.focus();
       }
     });
+  }
+
+  /** Escape closes one thing at a time, from the topmost. */
+  private stepBack() {
+    const searchInput = this.find<HTMLInputElement>("#search-input");
+    if (searchInput.value || this.openMenuName === "search") {
+      this.clearSearch();
+    } else if (this.openMenuName) {
+      const button = this.shadow?.querySelector<HTMLButtonElement>(`[data-menu="${this.openMenuName}"]`);
+      this.openMenu(null);
+      button?.focus();
+    } else if (this.isFocusMode) {
+      this.setFocusMode(false);
+    } else if (this.isImmersive) {
+      this.setImmersive(false);
+    } else if (this.currentNode) {
+      this.graph?.clearFocus(true);
+      this.showNode(null);
+    }
+  }
+
+  private openMenu(name: Menu | null) {
+    this.openMenuName = name;
+    (["folders", "search", "view"] as const).forEach((menu) => {
+      this.find<HTMLElement>(`#${menu}-menu`).hidden = menu !== name;
+    });
+    this.findAll<HTMLButtonElement>("[data-menu]").forEach((button) => {
+      button.setAttribute("aria-expanded", String(button.dataset.menu === name));
+    });
+    this.shell?.classList.toggle("has-menu", name !== null);
+    if (name === "folders") {
+      this.shadow?.querySelector("#group-list .is-active")?.scrollIntoView({ block: "nearest" });
+    }
+  }
+
+  /** Adapts to the size of the pane and keeps the bar above the floating toolbar of the mobile app. */
+  private updateLayout() {
+    if (!this.shell) return;
+    const { width, height, bottom } = this.contentEl.getBoundingClientRect();
+    if (width === 0 || height === 0) return;
+    this.shell.classList.toggle("is-narrow", width < 720);
+    this.shell.classList.toggle("is-medium", width >= 720 && width < 1240);
+    const toolbar = this.contentEl.ownerDocument.querySelector(".mobile-navbar")?.getBoundingClientRect();
+    const covered = toolbar && toolbar.height > 0 ? Math.max(0, bottom - toolbar.top) : 0;
+    this.shell.style.setProperty("--nav", `${Math.round(Math.min(covered, height / 3))}px`);
+    this.shell.style.setProperty("--room", `${Math.round(height - covered)}px`);
+    this.graph?.setVerticalShift(Math.round(width < 720 ? Math.min(120, height * 0.15) : 16));
+  }
+
+  private menuItem(name: string, note: string, dotColor: string | null) {
+    const button = createEl("button", { cls: "menu-item", attr: { type: "button" } });
+    const dot = button.createEl("i", { cls: dotColor === null ? "dot dot--all" : "dot" });
+    if (dotColor !== null) dot.style.setProperty("--dot", dotColor);
+    button.createSpan({ cls: "menu-item__name", text: name });
+    button.createSpan({ cls: "menu-item__note", text: note });
+    return button;
   }
 
   private renderGroupList() {
@@ -422,40 +404,85 @@ export class CosmographView extends ItemView {
 
     const { scrollTop } = groupList;
     groupList.replaceChildren(...items.map(([label, group, count]) => {
-      const button = document.createElement("button");
-      button.type = "button";
+      const button = this.menuItem(label, String(count), group === null ? null : this.graph?.getGroupColor(group) ?? null);
       const active = group === this.groupFilter;
       button.classList.toggle("is-active", active);
       button.setAttribute("aria-pressed", String(active));
-      const name = document.createElement("span");
-      name.textContent = label;
-      name.title = label;
-      const amount = document.createElement("small");
-      amount.textContent = String(count);
-      button.append(name, amount);
       button.addEventListener("click", () => {
-        this.setGroupFilter(group);
-        groupList.querySelectorAll("button").forEach((candidate) => {
-          candidate.classList.toggle("is-active", candidate === button);
-          candidate.setAttribute("aria-pressed", String(candidate === button));
-        });
+        this.chooseGroup(group);
+        this.openMenu(null);
       });
       return button;
     }));
     groupList.scrollTop = scrollTop;
   }
 
+  private chooseGroup(group: string | null) {
+    this.setGroupFilter(group);
+    if (group !== null) this.graph?.showGroup(group);
+  }
+
   private setGroupFilter(group: string | null) {
     this.groupFilter = group;
     this.graph?.setGroupFilter(group);
+    const dot = this.find<HTMLElement>("#folder-dot");
+    dot.classList.toggle("dot--all", group === null);
+    dot.style.setProperty("--dot", group === null ? "transparent" : this.graph?.getGroupColor(group) ?? "");
+    this.find<HTMLElement>("#folder-name").textContent = group ?? this.plugin.t("allNotes");
+    if (this.currentGraph.nodes.length > 0 && (group === null || this.currentLookup.nodesByGroup.has(group))) this.renderGroupList();
+    if (this.currentNode?.kind === "cluster") this.renderNodePanel(this.currentNode);
   }
 
-  private linkedNotes(node: GraphNode) {
-    if (node.kind === "cluster") return (this.currentLookup.nodesByGroup.get(node.group) ?? []).slice(0, 3);
-    return [...(this.currentLookup.adjacency.get(node.id) ?? [])]
-      .map((id) => this.currentLookup.nodesById.get(id))
-      .filter((candidate): candidate is GraphNode => Boolean(candidate))
-      .slice(0, 3);
+  private search(value: string) {
+    this.graph?.setSearch(value);
+    const query = value.trim().toLocaleLowerCase();
+    this.results = query ? findNotes(this.currentGraph.nodes, query, this.groupFilter, MAX_RESULTS) : [];
+    this.updateSearchState();
+    this.openMenu(query ? "search" : null);
+    const list = this.find<HTMLElement>("#search-results");
+    if (query && this.results.length === 0) {
+      list.replaceChildren(createEl("p", { cls: "menu-empty", text: this.plugin.t("nothingFound") }));
+      return;
+    }
+    list.replaceChildren(...this.results.map((node) => {
+      const item = this.menuItem(node.title, node.group, this.graph?.getGroupColor(node.group) ?? null);
+      item.setAttribute("role", "option");
+      item.addEventListener("click", () => this.chooseResult(node));
+      return item;
+    }));
+    this.markResult(0);
+  }
+
+  private markResult(index: number) {
+    const items = this.findAll<HTMLElement>("#search-results .menu-item");
+    if (items.length === 0) return;
+    this.resultIndex = (index + items.length) % items.length;
+    items.forEach((item, itemIndex) => {
+      item.classList.toggle("is-current", itemIndex === this.resultIndex);
+      item.setAttribute("aria-selected", String(itemIndex === this.resultIndex));
+    });
+  }
+
+  private chooseResult(node: GraphNode) {
+    this.clearSearch();
+    this.showNode(node, true);
+  }
+
+  private clearSearch() {
+    const searchInput = this.find<HTMLInputElement>("#search-input");
+    searchInput.value = "";
+    this.results = [];
+    this.graph?.setSearch("");
+    searchInput.blur();
+    this.openMenu(null);
+    this.updateSearchState();
+  }
+
+  private updateSearchState() {
+    const searchInput = this.find<HTMLInputElement>("#search-input");
+    const active = searchInput.value.length > 0;
+    this.find<HTMLButtonElement>("#search-clear").hidden = !active;
+    this.find<HTMLElement>("#bar").classList.toggle("is-searching", active || this.shadow?.activeElement === searchInput);
   }
 
   private showNode(node: GraphNode | null, focusCamera = false) {
@@ -467,107 +494,46 @@ export class CosmographView extends ItemView {
       return;
     }
     this.renderNodePanel(node);
-    if (this.isFocusMode) this.setFocusMode(true, node);
+    if (this.isFocusMode) this.setFocusMode(true);
     else if (focusCamera) this.graph?.focusNode(node.id);
   }
 
   private renderNodePanel(node: GraphNode) {
+    const { t, locale } = this.plugin;
+    const isCluster = node.kind === "cluster";
+    const links = this.currentLookup.adjacency.get(node.id)?.size ?? 0;
     this.currentNode = node;
     this.renamedNodeId = null;
-    this.find<HTMLElement>("#panel-title").textContent = node.title;
-    this.find<HTMLElement>("#panel-path").textContent = node.path;
-    this.find<HTMLElement>("#panel-group").textContent = node.kind === "cluster" ? this.plugin.t("cluster") : node.group;
-    this.find<HTMLButtonElement>("#panel-open").hidden = node.kind === "cluster";
-    void this.updateNodePreview(node);
-
-    if (node.kind === "cluster") {
-      this.find<HTMLElement>("#metric-label-a").textContent = this.plugin.t("notes");
-      this.find<HTMLElement>("#metric-value-a").textContent = String(node.noteCount ?? 0);
-      this.find<HTMLElement>("#metric-label-b").textContent = this.plugin.t("links");
-      this.find<HTMLElement>("#metric-value-b").textContent = String(this.currentLookup.incidentEdgesByGroup.get(node.group) ?? 0);
-    } else {
-      this.find<HTMLElement>("#metric-label-a").textContent = this.plugin.t("incomingLinks");
-      this.find<HTMLElement>("#metric-value-a").textContent = String(this.currentLookup.incomingCounts.get(node.id) ?? 0);
-      this.find<HTMLElement>("#metric-label-b").textContent = this.plugin.t("outgoingLinks");
-      this.find<HTMLElement>("#metric-value-b").textContent = String(this.currentLookup.outgoingCounts.get(node.id) ?? 0);
-    }
-
-    const recentNotes = this.find<HTMLUListElement>("#recent-notes");
-    recentNotes.replaceChildren(...this.linkedNotes(node).map((linkedNode) => {
-      const item = document.createElement("li");
-      item.textContent = linkedNode.title;
-      item.title = this.plugin.t("showOnSphere");
-      item.tabIndex = 0;
-      item.addEventListener("click", () => this.showNode(linkedNode, true));
-      item.addEventListener("keydown", (event) => {
-        if (event.key === "Enter" || event.key === " ") this.showNode(linkedNode, true);
-      });
-      return item;
-    }));
+    this.find<HTMLElement>("#panel-dot").style.setProperty("--dot", this.graph?.getGroupColor(node.group) ?? "");
+    this.find<HTMLElement>("#panel-group").textContent = isCluster ? formatCount(locale, node.noteCount ?? 0, "note") : node.group;
+    this.find<HTMLElement>("#panel-title").textContent = isCluster ? node.group : node.title;
+    this.find<HTMLElement>("#panel-title").title = node.kind === "cluster" ? node.group : node.path;
+    this.find<HTMLButtonElement>("#panel-open").textContent = !isCluster
+      ? t("open")
+      : this.groupFilter === node.group ? t("allNotes") : t("onlyFolder");
+    const focusButton = this.find<HTMLButtonElement>("#focus-button");
+    focusButton.hidden = isCluster;
+    focusButton.disabled = links === 0 && !this.isFocusMode;
+    focusButton.textContent = links === 0 ? t("noLinks") : formatCount(locale, links, "link");
     this.find<HTMLElement>("#note-panel").hidden = false;
-  }
-
-  private showFocusSummary(noteCount: number) {
-    this.find<HTMLElement>("#focus-summary").textContent = formatFocusSummary(this.plugin.locale, noteCount);
   }
 
   private setFocusDepth(depth: number) {
     this.currentFocusDepth = Math.min(3, Math.max(1, Math.trunc(depth) || 1));
-    this.findAll<HTMLButtonElement>("[data-focus-depth]").forEach((button) => {
-      const active = Number(button.dataset.focusDepth) === this.currentFocusDepth;
-      button.classList.toggle("is-active", active);
-      button.setAttribute("aria-pressed", String(active));
-    });
-    if (this.isFocusMode && this.currentNode) this.setFocusMode(true, this.currentNode);
+    this.markSwitch("focus-depth", String(this.currentFocusDepth));
+    if (this.isFocusMode) this.setFocusMode(true);
   }
 
-  private setFocusMode(active: boolean, node: GraphNode | null = this.currentNode) {
+  private setFocusMode(active: boolean) {
+    const node = this.currentNode;
+    this.isFocusMode = active && node !== null;
+    if (this.isFocusMode && node) this.graph?.setFocus(node.id, this.currentFocusDepth);
+    else this.graph?.clearFocus();
     const button = this.find<HTMLButtonElement>("#focus-button");
-    const summary = this.find<HTMLElement>("#focus-summary");
-    if (!active || !node) {
-      this.isFocusMode = false;
-      this.graph?.clearFocus();
-      this.shell?.classList.remove("is-focus-mode");
-      button.classList.remove("is-active");
-      button.setAttribute("aria-pressed", "false");
-      button.textContent = this.plugin.t("focus");
-      summary.textContent = this.plugin.t("nearestLinks");
-      return;
-    }
-
-    this.isFocusMode = true;
-    const noteCount = this.graph?.setFocus(node.id, this.currentFocusDepth) ?? 0;
-    this.shell?.classList.add("is-focus-mode");
-    button.classList.add("is-active");
-    button.setAttribute("aria-pressed", "true");
-    button.textContent = this.plugin.t("exit");
-    this.showFocusSummary(noteCount);
-  }
-
-  private async updateNodePreview(node: GraphNode) {
-    const preview = this.find<HTMLElement>("#panel-preview");
-    if (node.kind === "cluster") {
-      preview.hidden = true;
-      preview.textContent = "";
-      return;
-    }
-    const file = this.app.vault.getAbstractFileByPath(node.path);
-    if (!(file instanceof TFile)) {
-      preview.hidden = true;
-      return;
-    }
-    const content = await this.app.vault.cachedRead(file);
-    if (this.currentNode?.id !== node.id) return;
-    const plain = content
-      .replace(/^---\s*[\s\S]*?\n---\s*/u, "")
-      .replace(/```[\s\S]*?```/gu, "")
-      .replace(/!?(?:\[([^\]]*)\]\([^)]*\)|\[\[([^\]|]*)(?:\|([^\]]*))?\]\])/gu, "$1$3$2")
-      .replace(/^[#>*+-]+\s*/gmu, "")
-      .replace(/[*_~`]/gu, "")
-      .replace(/\s+/gu, " ")
-      .trim();
-    preview.textContent = plain.length > 190 ? `${plain.slice(0, 187).trimEnd()}...` : plain;
-    preview.hidden = plain.length === 0;
+    button.classList.toggle("is-active", this.isFocusMode);
+    button.setAttribute("aria-pressed", String(this.isFocusMode));
+    this.find<HTMLElement>("#focus-controls").hidden = !this.isFocusMode;
+    this.markSwitch("focus-depth", String(this.currentFocusDepth));
   }
 
   private showTooltip(node: GraphNode | null, x: number, y: number) {
@@ -593,14 +559,20 @@ export class CosmographView extends ItemView {
     await leaf.openFile(file);
   }
 
-  private setSphereStyle(style: SphereStyle, persist: boolean) {
-    this.graph?.setSphereStyle(style);
-    if (this.shell) this.shell.dataset.sphereStyle = style;
-    this.findAll<HTMLButtonElement>("[data-sphere-style]").forEach((button) => {
-      const active = button.dataset.sphereStyle === style;
+  private markSwitch(name: string, value: string) {
+    this.findAll<HTMLButtonElement>(`[data-${name}]`).forEach((button) => {
+      const active = button.getAttribute(`data-${name}`) === value;
       button.classList.toggle("is-active", active);
       button.setAttribute("aria-pressed", String(active));
     });
+  }
+
+  private setSphereStyle(style: SphereStyle, persist: boolean) {
+    this.graph?.setSphereStyle(style);
+    this.markSwitch("sphere-style", style);
+    // The two styles use different folder colors.
+    if (this.currentGraph.nodes.length > 0) this.setGroupFilter(this.groupFilter);
+    if (this.currentNode) this.renderNodePanel(this.currentNode);
     if (persist) {
       this.plugin.preferences.sphereStyle = style;
       void this.plugin.saveSettings();
@@ -616,33 +588,18 @@ export class CosmographView extends ItemView {
 
   private setCosmicBackground(enabled: boolean, persist: boolean) {
     this.graph?.setCosmicBackground(enabled);
-    const button = this.find<HTMLButtonElement>("#cosmic-background-toggle");
-    button.classList.toggle("is-active", enabled);
-    button.setAttribute("aria-pressed", String(enabled));
-    button.querySelector<HTMLElement>(".scene-menu-action__value")!.textContent = enabled
-      ? this.plugin.t("disable")
-      : this.plugin.t("enable");
+    const toggle = this.find<HTMLButtonElement>("#cosmic-background-toggle");
+    toggle.classList.toggle("is-active", enabled);
+    toggle.setAttribute("aria-checked", String(enabled));
     if (persist) {
       this.plugin.preferences.cosmicBackground = enabled;
       void this.plugin.saveSettings();
     }
   }
 
-  private setSettingsOpen(open: boolean) {
-    const menu = this.find<HTMLElement>("#scene-settings-menu");
-    const trigger = this.find<HTMLButtonElement>("#scene-settings-trigger");
-    menu.hidden = !open;
-    trigger.classList.toggle("is-active", open);
-    trigger.setAttribute("aria-expanded", String(open));
-  }
-
   private setLabelMode(mode: LabelMode, persist: boolean) {
     this.graph?.setLabelMode(mode);
-    this.findAll<HTMLButtonElement>("[data-label-mode]").forEach((button) => {
-      const active = button.dataset.labelMode === mode;
-      button.classList.toggle("is-active", active);
-      button.setAttribute("aria-pressed", String(active));
-    });
+    this.markSwitch("label-mode", mode);
     if (persist) {
       this.plugin.preferences.labelMode = mode;
       void this.plugin.saveSettings();
@@ -651,15 +608,11 @@ export class CosmographView extends ItemView {
 
   private setGroupDepth(depth: number, persist: boolean) {
     const normalizedDepth = Math.min(3, Math.max(1, Math.trunc(depth) || 1));
-    this.findAll<HTMLButtonElement>("[data-group-depth]").forEach((button) => {
-      const active = Number(button.dataset.groupDepth) === normalizedDepth;
-      button.classList.toggle("is-active", active);
-      button.setAttribute("aria-pressed", String(active));
-    });
+    this.markSwitch("group-depth", String(normalizedDepth));
     if (persist && this.plugin.preferences.groupDepth !== normalizedDepth) {
       this.plugin.preferences.groupDepth = normalizedDepth;
       void this.plugin.saveSettings();
-      this.refreshGraph();
+      this.refreshGraph(false);
     }
   }
 
@@ -667,19 +620,13 @@ export class CosmographView extends ItemView {
     this.isImmersive = next;
     this.shell?.classList.toggle("is-immersive", next);
     const button = this.find<HTMLButtonElement>("#immersive-toggle");
-    const state = this.find<HTMLElement>("#immersive-state");
+    setIcon(button, next ? "minimize-2" : "maximize-2");
     button.setAttribute("aria-pressed", String(next));
-    button.classList.toggle("is-active", next);
-    const interfaceAction = next ? this.plugin.t("showInterface") : this.plugin.t("hideInterface");
-    button.setAttribute("aria-label", interfaceAction);
-    button.title = interfaceAction;
-    state.textContent = interfaceAction;
-    button.querySelector<HTMLElement>(".scene-menu-action__value")!.textContent = next
-      ? this.plugin.t("disable")
-      : this.plugin.t("enable");
+    button.setAttribute("aria-label", this.plugin.t(next ? "showInterface" : "hideInterface"));
+    button.title = this.plugin.t(next ? "showInterface" : "hideInterface");
     if (next) {
       this.find<HTMLElement>("#node-tooltip").hidden = true;
-      this.setSettingsOpen(false);
+      this.openMenu(null);
     }
   }
 
