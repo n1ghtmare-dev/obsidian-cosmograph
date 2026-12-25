@@ -1,6 +1,7 @@
 import { ItemView, TFile, WorkspaceLeaf } from "obsidian";
 import cosmographStyles from "../style.css";
 import { SphericalGraph, type LabelMode, type SphereStyle } from "../graph/SphericalGraph";
+import { sameGraphData } from "../graph/data";
 import { buildGraphLookup, type GraphLookup } from "../graph/lookup";
 import { formatFocusSummary, formatGraphStatus, type Translator } from "../i18n";
 import type { GraphData, GraphNode } from "../types";
@@ -179,6 +180,8 @@ export class CosmographView extends ItemView {
   private currentLookup: GraphLookup = buildGraphLookup(this.currentGraph);
   private currentNode: GraphNode | null = null;
   private refreshTimer: number | null = null;
+  /** New path of the open note when it was renamed since the last refresh. */
+  private renamedNodeId: string | null = null;
   private isImmersive = false;
   private isFocusMode = false;
   private currentFocusDepth = 1;
@@ -236,7 +239,10 @@ export class CosmographView extends ItemView {
 
     this.registerEvent(this.app.vault.on("create", () => this.scheduleRefresh()));
     this.registerEvent(this.app.vault.on("delete", () => this.scheduleRefresh()));
-    this.registerEvent(this.app.vault.on("rename", () => this.scheduleRefresh()));
+    this.registerEvent(this.app.vault.on("rename", (file, oldPath) => {
+      if (oldPath === (this.renamedNodeId ?? this.currentNode?.id)) this.renamedNodeId = file.path;
+      this.scheduleRefresh();
+    }));
     this.registerEvent(this.app.metadataCache.on("resolved", () => this.scheduleRefresh()));
     this.registerEvent(this.app.metadataCache.on("changed", () => this.scheduleRefresh()));
   }
@@ -258,16 +264,28 @@ export class CosmographView extends ItemView {
     this.setGroupDepth(this.plugin.preferences.groupDepth, false);
   }
 
-  refreshGraph() {
+  /** Background refreshes keep the scene on screen, so they skip the loading overlay. */
+  refreshGraph(showLoading = true) {
     if (!this.graph) return;
     const loadingState = this.find<HTMLElement>("#loading-state");
-    loadingState.hidden = false;
+    loadingState.hidden = !showLoading;
     window.requestAnimationFrame(() => {
+      const graph = this.graph;
+      if (!graph) return;
       try {
-        if (this.isFocusMode) this.setFocusMode(false);
-        this.currentGraph = buildVaultGraph(this.app, this.plugin.preferences.groupDepth);
+        const nextGraph = buildVaultGraph(this.app, this.plugin.preferences.groupDepth);
+        const isFirstLoad = this.currentGraph.nodes.length === 0;
+        if (!isFirstLoad && sameGraphData(this.currentGraph, nextGraph)) {
+          // Only the text changed: the scene is up to date, the preview may not be.
+          if (this.currentNode) void this.updateNodePreview(this.currentNode);
+          return;
+        }
+        this.currentGraph = nextGraph;
         this.currentLookup = buildGraphLookup(this.currentGraph);
-        this.graph?.setData(this.currentGraph);
+        const previousId = this.currentNode?.id;
+        if (previousId && this.renamedNodeId) graph.renameNode(previousId, this.renamedNodeId);
+        const currentId = this.renamedNodeId ?? previousId;
+        graph.setData(this.currentGraph);
         this.renderGroupList();
         const status = formatGraphStatus(
           this.plugin.locale,
@@ -276,7 +294,8 @@ export class CosmographView extends ItemView {
         );
         this.find<HTMLElement>("#dock-status").textContent = status;
         this.find<HTMLElement>("#empty-state").hidden = this.currentGraph.nodes.length > 0;
-        this.showNode(this.graph?.getPrimaryNode() ?? null);
+        if (isFirstLoad) this.showNode(graph.getPrimaryNode());
+        else this.restoreNode(currentId ? graph.getNode(currentId) : null);
       } finally {
         loadingState.hidden = true;
       }
@@ -288,8 +307,18 @@ export class CosmographView extends ItemView {
     if (this.refreshTimer !== null) window.clearTimeout(this.refreshTimer);
     this.refreshTimer = window.setTimeout(() => {
       this.refreshTimer = null;
-      this.refreshGraph();
+      this.refreshGraph(false);
     }, 450);
+  }
+
+  /** Shows fresh details of the open note without moving the camera. */
+  private restoreNode(node: GraphNode | null) {
+    if (!node) {
+      this.showNode(null);
+      return;
+    }
+    this.renderNodePanel(node);
+    if (this.isFocusMode) this.showFocusSummary(this.graph?.getFocusedNoteCount() ?? 0);
   }
 
   private bindInterface() {
@@ -395,14 +424,21 @@ export class CosmographView extends ItemView {
   }
 
   private showNode(node: GraphNode | null, focusCamera = false) {
-    this.currentNode = node;
-    const notePanel = this.find<HTMLElement>("#note-panel");
     if (!node) {
+      this.currentNode = null;
+      this.renamedNodeId = null;
       if (this.isFocusMode) this.setFocusMode(false);
-      notePanel.hidden = true;
+      this.find<HTMLElement>("#note-panel").hidden = true;
       return;
     }
+    this.renderNodePanel(node);
+    if (this.isFocusMode) this.setFocusMode(true, node);
+    else if (focusCamera) this.graph?.focusNode(node.id);
+  }
 
+  private renderNodePanel(node: GraphNode) {
+    this.currentNode = node;
+    this.renamedNodeId = null;
     this.find<HTMLElement>("#panel-title").textContent = node.title;
     this.find<HTMLElement>("#panel-path").textContent = node.path;
     this.find<HTMLElement>("#panel-group").textContent = node.kind === "cluster" ? this.plugin.t("cluster") : node.group;
@@ -433,9 +469,11 @@ export class CosmographView extends ItemView {
       });
       return item;
     }));
-    notePanel.hidden = false;
-    if (this.isFocusMode) this.setFocusMode(true, node);
-    else if (focusCamera) this.graph?.focusNode(node.id);
+    this.find<HTMLElement>("#note-panel").hidden = false;
+  }
+
+  private showFocusSummary(noteCount: number) {
+    this.find<HTMLElement>("#focus-summary").textContent = formatFocusSummary(this.plugin.locale, noteCount);
   }
 
   private setFocusDepth(depth: number) {
@@ -468,7 +506,7 @@ export class CosmographView extends ItemView {
     button.classList.add("is-active");
     button.setAttribute("aria-pressed", "true");
     button.textContent = this.plugin.t("exit");
-    summary.textContent = formatFocusSummary(this.plugin.locale, noteCount);
+    this.showFocusSummary(noteCount);
   }
 
   private async updateNodePreview(node: GraphNode) {

@@ -15,6 +15,7 @@ import {
 import { performanceProfileFor, sampleEvenly, type PerformanceProfile, type PerformanceTier } from "./performance";
 import { formatClusterNotePath, type Locale } from "../i18n";
 import { displayGroupName } from "./data";
+import { clampZoom, rescaleZoom } from "./zoom";
 import type { GraphData, GraphNode } from "../types";
 
 type SelectHandler = (node: GraphNode | null) => void;
@@ -826,14 +827,14 @@ export class SphericalGraph {
     this.composer.setPixelRatio(pixelRatio);
     this.currentData = data;
     this.noteAdjacency = buildNoteAdjacency(data);
+    const previousSelectedId = this.selectedId;
+    const previousFocusedId = this.focusedId;
+    const previousPosition = previousSelectedId ? this.nodePositions.get(previousSelectedId) : undefined;
     this.selectedId = null;
     this.hoveredId = null;
     this.primaryNode = null;
     this.focusedId = null;
     this.focusNodeDistances.clear();
-    this.focusing = false;
-    this.cameraTweening = false;
-    this.camera.position.z = this.defaultCameraZ;
     this.degrees.clear();
     this.nodesById.clear();
     this.nodePositions.clear();
@@ -968,10 +969,45 @@ export class SphericalGraph {
       });
     }
 
+    if (previousSelectedId && this.nodesById.has(previousSelectedId)) {
+      this.selectedId = previousSelectedId;
+      if (previousPosition) this.keepNodeInPlace(previousPosition, this.nodePositions.get(previousSelectedId)!);
+    }
+    const focusedNode = previousFocusedId ? this.nodesById.get(previousFocusedId) : undefined;
+    if (focusedNode) {
+      this.focusedId = focusedNode.id;
+      this.focusNodeDistances = focusDistances(data, focusedNode, this.focusDepth, this.noteAdjacency);
+    }
+
+    // Also redraws the focus lines when a focused note is kept.
     this.setSphereStyle(this.sphereStyle);
     if (this.labelMode === "all") this.refreshVisibleBatchedLabels();
     this.applyVisualState();
     this.resize();
+  }
+
+  /** Turns the sphere so that a note that moved in the layout stays at the same point of the screen. */
+  private keepNodeInPlace(before: THREE.Vector3, after: THREE.Vector3) {
+    const correction = new THREE.Quaternion().setFromUnitVectors(after.clone().normalize(), before.clone().normalize());
+    this.root.quaternion.multiply(correction);
+    this.focusStart.multiply(correction);
+    this.focusEnd.multiply(correction);
+  }
+
+  getNode(id: string) {
+    return this.nodesById.get(id) ?? null;
+  }
+
+  getFocusedNoteCount() {
+    return this.focusedId ? focusedNoteCount(this.currentData, this.focusNodeDistances) : 0;
+  }
+
+  /** Carries the selection over to the new id. Call it right before `setData` with the renamed note. */
+  renameNode(oldId: string, newId: string) {
+    const position = this.nodePositions.get(oldId);
+    if (position) this.nodePositions.set(newId, position);
+    if (this.selectedId === oldId) this.selectedId = newId;
+    if (this.focusedId === oldId) this.focusedId = newId;
   }
 
   setSearch(value: string) {
@@ -2464,7 +2500,7 @@ export class SphericalGraph {
     });
     this.canvas.addEventListener("wheel", (event) => {
       event.preventDefault();
-      this.camera.position.z = THREE.MathUtils.clamp(this.camera.position.z + event.deltaY * 0.007, 7.1, 26);
+      this.camera.position.z = clampZoom(this.camera.position.z + event.deltaY * 0.007);
       this.autoRotate = false;
       this.focusing = false;
       this.cameraTweening = false;
@@ -2493,11 +2529,16 @@ export class SphericalGraph {
 
   private resize() {
     const parent = this.canvas.parentElement ?? this.canvas;
-    const width = Math.max(parent.clientWidth, 1);
-    const height = Math.max(parent.clientHeight, 1);
+    const width = parent.clientWidth;
+    const height = parent.clientHeight;
+    // A background tab has no size. Keep the last one until the tab is shown again.
+    if (width === 0 || height === 0) return;
     this.camera.aspect = width / height;
+    const previousDefaultZ = this.defaultCameraZ;
     this.defaultCameraZ = width < 720 ? 21.5 : 12;
-    this.camera.position.z = this.focusedId ? (width < 720 ? 18.8 : 10.45) : this.defaultCameraZ;
+    this.camera.position.z = rescaleZoom(this.camera.position.z, previousDefaultZ, this.defaultCameraZ);
+    this.cameraTweenStart = rescaleZoom(this.cameraTweenStart, previousDefaultZ, this.defaultCameraZ);
+    this.cameraTweenEnd = rescaleZoom(this.cameraTweenEnd, previousDefaultZ, this.defaultCameraZ);
     this.camera.updateProjectionMatrix();
     this.renderer.setSize(width, height, false);
     this.composer.setSize(width, height);
