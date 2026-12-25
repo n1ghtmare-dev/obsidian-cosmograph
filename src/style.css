@@ -257,7 +257,7 @@ button, label { -webkit-tap-highlight-color: transparent; }
   pointer-events: none;
 }
 .library-sidebar nav, .search-field { pointer-events: auto; }
-.library-sidebar nav { display: grid; gap: 3px; min-height: 0; overflow-y: auto; scrollbar-width: thin; scrollbar-color: rgba(181, 195, 224, 0.2) transparent; }
+.library-sidebar nav { display: grid; grid-template-columns: minmax(0, 1fr); gap: 3px; min-height: 0; overflow-y: auto; scrollbar-width: thin; scrollbar-color: rgba(181, 195, 224, 0.2) transparent; }
 .library-sidebar nav span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .library-sidebar nav button {
   width: 100%;
