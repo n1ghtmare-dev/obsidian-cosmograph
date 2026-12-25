@@ -2562,6 +2562,13 @@ export class SphericalGraph {
       this.onSelect(node ?? null);
     });
     this.canvas.addEventListener("pointercancel", (event) => this.releasePointer(event));
+    // The tap is handled on pointerup. Without this the browser also sends a click to whatever is under
+    // the finger by then, which is often the "Open note" button of the panel that has just appeared.
+    this.canvas.addEventListener("touchend", (event) => {
+      event.preventDefault();
+      const focused = (this.canvas.getRootNode() as Document | ShadowRoot).activeElement;
+      if (focused instanceof HTMLElement) focused.blur();
+    }, { passive: false });
     this.canvas.addEventListener("pointerleave", () => {
       if (this.activePointers.size === 0) this.dragging = false;
       this.hoveredId = null;

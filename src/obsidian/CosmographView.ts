@@ -208,7 +208,8 @@ export class CosmographView extends ItemView {
     this.contentEl.empty();
     this.contentEl.addClass("cosmograph-content");
 
-    const host = this.contentEl.createDiv({ cls: "cosmograph-host" });
+    // On phones Obsidian opens its drawers on a horizontal swipe, which is how the planet is turned.
+    const host = this.contentEl.createDiv({ cls: "cosmograph-host", attr: { "data-ignore-swipe": "true" } });
     this.shadow = host.attachShadow({ mode: "open" });
     const sheet = new CSSStyleSheet();
     sheet.replaceSync(`${cosmographStyles}\n${PLUGIN_STYLES}`);
