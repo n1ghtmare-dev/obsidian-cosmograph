@@ -15,7 +15,7 @@ import {
 import { performanceProfileFor, sampleEvenly, type PerformanceProfile, type PerformanceTier } from "./performance";
 import { formatClusterNotePath, type Locale } from "../i18n";
 import { displayGroupName, nodeMatches } from "./data";
-import { clampZoom, rescaleZoom } from "./zoom";
+import { clampZoom, pinchZoom, rescaleZoom } from "./zoom";
 import type { GraphData, GraphNode } from "../types";
 
 type SelectHandler = (node: GraphNode | null) => void;
@@ -653,6 +653,8 @@ export class SphericalGraph {
   private search = "";
   private groupFilter: string | null = null;
   private dragging = false;
+  private readonly activePointers = new Map<number, { x: number; y: number }>();
+  private pinch: { distance: number; cameraZ: number } | null = null;
   private moved = false;
   private lastX = 0;
   private lastY = 0;
@@ -755,6 +757,9 @@ export class SphericalGraph {
     this.visible = visible;
     if (!visible) {
       cancelAnimationFrame(this.animationFrame);
+      this.activePointers.clear();
+      this.pinch = null;
+      this.dragging = false;
       return;
     }
     this.resize();
@@ -2483,6 +2488,12 @@ export class SphericalGraph {
 
   private bindEvents() {
     this.canvas.addEventListener("pointerdown", (event) => {
+      this.activePointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
+      this.canvas.setPointerCapture(event.pointerId);
+      if (this.activePointers.size > 1) {
+        this.startPinch();
+        return;
+      }
       this.dragging = true;
       this.moved = false;
       this.focusing = false;
@@ -2491,9 +2502,17 @@ export class SphericalGraph {
       this.velocityX = 0;
       this.velocityY = 0;
       this.autoRotate = false;
-      this.canvas.setPointerCapture(event.pointerId);
     });
     this.canvas.addEventListener("pointermove", (event) => {
+      const activePointer = this.activePointers.get(event.pointerId);
+      if (activePointer) {
+        activePointer.x = event.clientX;
+        activePointer.y = event.clientY;
+      }
+      if (this.pinch) {
+        this.camera.position.z = pinchZoom(this.pinch.cameraZ, this.pinch.distance, this.pointerDistance());
+        return;
+      }
       if (this.dragging) {
         const dx = event.clientX - this.lastX;
         const dy = event.clientY - this.lastY;
@@ -2516,8 +2535,7 @@ export class SphericalGraph {
       this.onHover(node ?? null, event.clientX, event.clientY);
     });
     this.canvas.addEventListener("pointerup", (event) => {
-      this.dragging = false;
-      this.canvas.releasePointerCapture(event.pointerId);
+      this.releasePointer(event);
       if (this.moved) return;
       this.updatePointer(event);
       const node = this.pickNode();
@@ -2528,8 +2546,9 @@ export class SphericalGraph {
       }
       this.onSelect(node ?? null);
     });
+    this.canvas.addEventListener("pointercancel", (event) => this.releasePointer(event));
     this.canvas.addEventListener("pointerleave", () => {
-      this.dragging = false;
+      if (this.activePointers.size === 0) this.dragging = false;
       this.hoveredId = null;
       this.canvas.classList.remove("is-hovering-node");
       this.applyVisualState();
@@ -2542,6 +2561,39 @@ export class SphericalGraph {
       this.focusing = false;
       this.cameraTweening = false;
     }, { passive: false });
+  }
+
+  private pointerDistance() {
+    const [first, second] = [...this.activePointers.values()];
+    return first && second ? Math.hypot(first.x - second.x, first.y - second.y) : 0;
+  }
+
+  private startPinch() {
+    this.dragging = false;
+    // Lifting the fingers after a pinch must not count as a tap on a note.
+    this.moved = true;
+    this.velocityX = 0;
+    this.velocityY = 0;
+    this.focusing = false;
+    this.cameraTweening = false;
+    this.pinch = { distance: this.pointerDistance(), cameraZ: this.camera.position.z };
+  }
+
+  private releasePointer(event: PointerEvent) {
+    this.activePointers.delete(event.pointerId);
+    if (this.canvas.hasPointerCapture(event.pointerId)) this.canvas.releasePointerCapture(event.pointerId);
+    if (this.activePointers.size > 1) {
+      this.startPinch();
+      return;
+    }
+    this.pinch = null;
+    // The finger that stays on the screen goes on turning the sphere.
+    const [remaining] = this.activePointers.values();
+    this.dragging = remaining !== undefined;
+    if (remaining) {
+      this.lastX = remaining.x;
+      this.lastY = remaining.y;
+    }
   }
 
   private updatePointer(event: PointerEvent) {
