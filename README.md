@@ -54,6 +54,7 @@ CosmoGraph is designed as an immersive alternative to the traditional Obsidian g
 - Updates when notes are created, renamed, deleted, or relinked.
 - Provides a ribbon action, command palette actions, plugin settings, and an immersive scene mode.
 - Automatically follows Obsidian's language with complete English and Russian interfaces.
+- Works on phones: drag to turn the planet, pinch to zoom, tap to select a note.
 - Keeps vault data local. The plugin does not upload notes to a server.
 
 ## Install the Obsidian plugin
