@@ -60,7 +60,7 @@ function viewMarkup(t: Translator) {
         <div class="menu menu--view" id="view-menu" role="dialog" aria-label="${t("view")}" hidden>
           <div class="row"><span>${t("planet")}</span>${switchMarkup("sphere-style", t("sphereStyle"), [["calm", t("calm")], ["radiant", t("radiant")]])}</div>
           <div class="row"><span>${t("labels")}</span>${switchMarkup("label-mode", t("labels"), [["none", t("none")], ["important", t("important")], ["all", t("all")]])}</div>
-          <div class="row"><span>${t("splitFolders")}</span>${switchMarkup("group-depth", t("clusterFolderDepth"), [["1", "1", t("folderDepthOne")], ["2", "2", t("folderDepthTwo")], ["3", "3", t("folderDepthThree")]])}</div>
+          <div class="row"><span>${t("folderDepth")}</span>${switchMarkup("group-depth", t("clusterFolderDepth"), [["1", "1", t("folderDepthOne")], ["2", "2", t("folderDepthTwo")], ["3", "3", t("folderDepthThree")]])}</div>
           <label class="row row--glow">
             <span>${t("noteGlow")}</span>
             <output id="note-glow-value" for="note-glow">100%</output>
