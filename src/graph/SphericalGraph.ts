@@ -15,6 +15,7 @@ import {
 import { glowFactor, lineOpacity, noteLight, notePointScale, performanceProfileFor, sampleEvenly, type PerformanceProfile, type PerformanceTier } from "./performance";
 import { formatClusterNotePath, type Locale } from "../i18n";
 import { displayGroupName, nodeMatches } from "./data";
+import { hiddenLabels, type LabelBox } from "./labels";
 import { layoutSphere } from "./layout";
 import { clampZoom, frameArea, pinchZoom, rescaleZoom, type Area, type Framing } from "./zoom";
 import type { GraphData, GraphNode } from "../types";
@@ -636,6 +637,10 @@ export class SphericalGraph {
   private graphLineMaterial: THREE.LineBasicMaterial | null = null;
   private graphLineOpacity = 0.25;
   private noteGlow = 1;
+  private visibleLabels: Array<{ object: CSS2DObject; node: GraphNode; important: boolean; facing: number }> = [];
+  private crowdedLabels = new Set<string>();
+  private labelSizes = new WeakMap<HTMLElement, { width: number; height: number }>();
+  private labelArrangeDelay = 0;
   private freeArea: { area: Area; maxZoom: number } | null = null;
   private framing: Framing = { x: 0, y: 0, zoom: 1 };
   private framingTarget: Framing = { x: 0, y: 0, zoom: 1 };
@@ -2291,9 +2296,57 @@ export class SphericalGraph {
       element.classList.toggle("is-selected", selected);
       element.classList.toggle("is-focus-neighbor", Boolean(this.focusedId && inFocus && !selected));
       element.dataset.focusDistance = focusDistance === undefined ? "" : String(focusDistance);
-      element.style.opacity = String(opacity);
-      element.style.visibility = opacity < 0.06 ? "hidden" : "visible";
+      this.showLabel(object, node, opacity, important, facing);
     }
+  }
+
+  private showLabel(object: CSS2DObject, node: GraphNode, opacity: number, important: boolean, facing: number) {
+    const isVisible = opacity >= 0.06;
+    if (isVisible) this.visibleLabels.push({ object, node, important, facing });
+    const isShown = isVisible && !this.crowdedLabels.has(node.id);
+    object.element.style.opacity = isShown ? String(opacity) : "0";
+    object.element.style.visibility = isShown ? "visible" : "hidden";
+  }
+
+  /** Like on a map: of two labels that cover each other only the more important one stays. */
+  private arrangeLabels(delta: number) {
+    this.labelArrangeDelay -= delta;
+    if (this.labelArrangeDelay > 0) return;
+    this.labelArrangeDelay = 0.1;
+    const width = this.canvas.clientWidth;
+    const height = this.canvas.clientHeight;
+    const boxes = this.visibleLabels.map(({ object, node, important, facing }): LabelBox => {
+      const { element, center } = object;
+      let size = this.labelSizes.get(element);
+      if (!size && element.offsetWidth > 0) {
+        size = { width: element.offsetWidth, height: element.offsetHeight };
+        this.labelSizes.set(element, size);
+      }
+      const { width: labelWidth, height: labelHeight } = size ?? { width: node.title.length * 7 + 10, height: 18 };
+      object.getWorldPosition(this.tempWorld).project(this.camera);
+      const left = ((this.tempWorld.x + 1) / 2) * width - center.x * labelWidth;
+      const top = ((1 - this.tempWorld.y) / 2) * height - center.y * labelHeight;
+      const distance = this.focusedId ? this.focusNodeDistances.get(node.id) : undefined;
+      const rank = node.kind === "cluster"
+        ? 500 + Math.min(90, Math.sqrt(node.noteCount ?? 0) * 3)
+        : distance !== undefined ? 400 - distance * 60 : important ? 200 : 100;
+      return {
+        id: node.id,
+        left,
+        top,
+        right: left + labelWidth,
+        bottom: top + labelHeight,
+        // A label that is already shown wins over an equal one, so they do not flicker while the planet turns.
+        priority: rank + facing * 40 + (this.crowdedLabels.has(node.id) ? 0 : 25),
+        pinned: node.id === this.selectedId || node.id === this.hoveredId,
+      };
+    });
+    const area = this.freeArea?.area;
+    this.crowdedLabels = hiddenLabels(boxes, {
+      left: area && area.x > 0 ? area.x + 8 : -Infinity,
+      right: area && area.x + area.width < width ? area.x + area.width - 8 : Infinity,
+      bottom: area && area.y + area.height < height ? area.y + area.height - 4 : Infinity,
+    });
   }
 
   private createNodeVisual(
@@ -2455,6 +2508,7 @@ export class SphericalGraph {
 
   private updateNodeVisuals(elapsed: number, delta: number) {
     this.root.updateMatrixWorld(true);
+    this.visibleLabels = [];
     for (const visual of this.nodeVisuals) {
       const { node, group, core, inner, marker, glow, label } = visual;
       const state = group.userData.visualState as {
@@ -2513,11 +2567,11 @@ export class SphericalGraph {
         const opacity = modeMatch && searchMatch
           ? THREE.MathUtils.smoothstep(facing, -0.12, 0.34) * focusVisibility
           : 0;
-        label.element.style.opacity = String(opacity);
-        label.element.style.visibility = opacity < 0.06 ? "hidden" : "visible";
+        this.showLabel(label, node, opacity, visual.importantLabel, facing);
       }
     }
     this.updateBatchedLabels();
+    this.arrangeLabels(delta);
   }
 
   private bindEvents() {
@@ -2712,6 +2766,7 @@ export class SphericalGraph {
     this.renderer.setSize(width, height, false);
     this.composer.setSize(width, height);
     this.labelRenderer.setSize(width, height);
+    this.labelSizes = new WeakMap();
     if (this.orbitingMotes) {
       this.orbitingMotes.material.uniforms.uPixelRatio.value = Math.min(
         window.devicePixelRatio,

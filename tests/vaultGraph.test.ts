@@ -5,6 +5,7 @@ import { glowFactor, lineOpacity, noteLight, notePointScale, performanceProfileF
 import { buildGraphLookup } from "../src/graph/lookup";
 import { createTranslator, detectLocale, formatClusterNotePath, formatCount, formatGraphStatus } from "../src/i18n";
 import { createLinkCollector, displayGroupName, findNotes, nodeMatches, sameGraphData } from "../src/graph/data";
+import { hiddenLabels } from "../src/graph/labels";
 import { layoutSphere } from "../src/graph/layout";
 import { clampZoom, frameArea, MAX_CAMERA_Z, MIN_CAMERA_Z, pinchZoom, planetDiameter, rescaleZoom } from "../src/graph/zoom";
 import { buildVaultGraph, groupNameFor } from "../src/obsidian/vaultGraph";
@@ -304,4 +305,14 @@ test("moves the planet to the free area and makes it as large as fits", () => {
     assert.ok(view.width / 2 - x + radius <= area.x + area.width);
     assert.ok(view.height / 2 - y + radius <= area.y + area.height || zoom === 0.45);
   }
+});
+
+test("hides labels that cover more important ones or leave the free area", () => {
+  const box = (id: string, left: number, top: number, priority: number, pinned = false) => (
+    { id, left, top, right: left + 60, bottom: top + 14, priority, pinned }
+  );
+  const everywhere = { left: -Infinity, right: Infinity, bottom: Infinity };
+  assert.deepEqual([...hiddenLabels([box("note", 20, 5, 100), box("folder", 0, 0, 500), box("far", 200, 0, 1)], everywhere)], ["note"]);
+  assert.deepEqual([...hiddenLabels([box("folder", 0, 0, 500), box("selected", 10, 4, 1, true)], everywhere)], ["folder"]);
+  assert.deepEqual([...hiddenLabels([box("a", 0, 0, 1), box("b", 80, 0, 1), box("c", 300, 0, 1)], { left: 20, right: 320, bottom: 400 })].sort(), ["a", "c"]);
 });
