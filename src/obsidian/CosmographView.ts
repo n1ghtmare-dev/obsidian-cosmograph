@@ -67,6 +67,7 @@ function viewMarkup(t: Translator) {
             <input id="note-glow" type="range" min="0" max="200" step="10" value="100" />
           </label>
           <div class="row"><span>${t("cosmicBackground")}</span><button type="button" class="toggle" id="cosmic-background-toggle" role="switch" aria-checked="false" aria-label="${t("cosmicBackground")}"></button></div>
+          <div class="row"><span>${t("scene")}</span><button type="button" class="row-button" id="scene-button">${t("hideInterface")}</button></div>
           <div class="row row--status"><span id="dock-status"></span><button type="button" id="refresh-button" data-icon="refresh-cw" aria-label="${t("refresh")}"></button></div>
         </div>
 
@@ -336,6 +337,10 @@ export class CosmographView extends ItemView {
       this.refreshGraph();
     });
     this.find<HTMLButtonElement>("#immersive-toggle").addEventListener("click", () => this.setImmersive(!this.isImmersive));
+    this.find<HTMLButtonElement>("#scene-button").addEventListener("click", () => {
+      this.setImmersive(true);
+      this.find<HTMLButtonElement>("#immersive-toggle").focus();
+    });
     this.setImmersive(false);
 
     this.shadow?.addEventListener("pointerdown", (event) => {
@@ -354,7 +359,9 @@ export class CosmographView extends ItemView {
   /** Escape closes one thing at a time, from the topmost. */
   private stepBack() {
     const searchInput = this.find<HTMLInputElement>("#search-input");
-    if (searchInput.value || this.openMenuName === "search") {
+    if (this.isImmersive) {
+      this.setImmersive(false);
+    } else if (searchInput.value || this.openMenuName === "search") {
       this.clearSearch();
     } else if (this.openMenuName) {
       const button = this.shadow?.querySelector<HTMLButtonElement>(`[data-menu="${this.openMenuName}"]`);
@@ -365,8 +372,6 @@ export class CosmographView extends ItemView {
       this.showPanels();
     } else if (this.isFocusMode) {
       this.setFocusMode(false);
-    } else if (this.isImmersive) {
-      this.setImmersive(false);
     } else if (this.currentNode) {
       this.graph?.clearFocus(true);
       this.showNode(null);
