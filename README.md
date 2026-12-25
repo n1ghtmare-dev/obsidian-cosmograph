@@ -57,6 +57,7 @@ CosmoGraph is designed as an immersive alternative to the traditional Obsidian g
 - Adds neighborhood focus with one to three connection hops for tracing related ideas.
 - Adapts rendering, labels, and edge budgets for large and very large vaults.
 - Supports orbit rotation, inertial dragging, zoom, hover, search, and selection.
+- Keeps the planet clear of the interface: it moves and resizes to fit next to the folders, settings, and note card.
 - Smoothly rotates the sphere when a note is selected.
 - Opens real notes directly from the graph details panel.
 - Updates when notes are created, renamed, deleted, or relinked.
