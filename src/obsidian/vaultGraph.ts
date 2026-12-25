@@ -1,8 +1,10 @@
 import type { App } from "obsidian";
+import { createLinkCollector } from "../graph/data";
 import type { GraphData, GraphNode } from "../types";
 
 function stripOrderPrefix(segment: string) {
-  const stripped = segment.replace(/^\d+(?:[.]\d+)*(?:[.]\s*|\s+)/, "");
+  // A leading year is a part of the name: "2024 Notes" and "2025 Notes" are different folders.
+  const stripped = segment.replace(/^(?!(?:19|20)\d{2}(?!\d))\d+(?:[.]\d+)*(?:[.]\s*|\s+)/, "");
   return stripped || segment;
 }
 
@@ -23,19 +25,14 @@ export function buildVaultGraph(app: App, groupDepth = 1): GraphData {
     group: groupNameFor(file.path, groupDepth),
   }));
   const nodeIds = new Set(nodes.map((node) => node.id));
-  const edgeKeys = new Set<string>();
-  const edges: GraphData["edges"] = [];
+  const links = createLinkCollector();
 
   for (const source of files) {
     const resolvedTargets = app.metadataCache.resolvedLinks[source.path] ?? {};
     for (const targetPath of Object.keys(resolvedTargets)) {
-      if (!nodeIds.has(targetPath) || targetPath === source.path) continue;
-      const key = [source.path, targetPath].sort().join("\u0000");
-      if (edgeKeys.has(key)) continue;
-      edgeKeys.add(key);
-      edges.push({ source: source.path, target: targetPath });
+      if (nodeIds.has(targetPath)) links.add(source.path, targetPath);
     }
   }
 
-  return { nodes, edges };
+  return { nodes, edges: links.edges };
 }

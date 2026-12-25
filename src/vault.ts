@@ -1,3 +1,5 @@
+import { createLinkCollector } from "./graph/data";
+import { groupNameFor } from "./obsidian/vaultGraph";
 import type { GraphData, GraphNode } from "./types";
 
 type FileWithPath = File & { webkitRelativePath: string };
@@ -17,11 +19,6 @@ function normalisePath(path: string) {
   return parts.length > 1 ? parts.slice(1).join("/") : path;
 }
 
-function getGroup(path: string) {
-  const first = path.split("/")[0] ?? "Notes";
-  return first.replace(/^\d+[.]?\s*/, "") || "Notes";
-}
-
 export async function parseVaultFiles(files: FileList): Promise<GraphData> {
   const markdownFiles = Array.from(files).filter((file) => file.name.toLowerCase().endsWith(".md")) as FileWithPath[];
 
@@ -35,7 +32,7 @@ export async function parseVaultFiles(files: FileList): Promise<GraphData> {
       id: withoutExtension(path),
       title: basename(path),
       path,
-      group: getGroup(path),
+      group: groupNameFor(path),
     };
   });
 
@@ -47,8 +44,7 @@ export async function parseVaultFiles(files: FileList): Promise<GraphData> {
   }
 
   const contents = await Promise.all(markdownFiles.map((file) => file.text()));
-  const edgeKeys = new Set<string>();
-  const edges: GraphData["edges"] = [];
+  const links = createLinkCollector();
 
   contents.forEach((content, index) => {
     const source = nodes[index];
@@ -57,14 +53,9 @@ export async function parseVaultFiles(files: FileList): Promise<GraphData> {
       const exact = byId.get(withoutExtension(rawTarget).toLocaleLowerCase());
       const titleMatches = byTitle.get(basename(rawTarget).toLocaleLowerCase());
       const target = exact ?? titleMatches?.[0];
-      if (!target || target.id === source.id) continue;
-
-      const key = [source.id, target.id].sort().join("\u0000");
-      if (edgeKeys.has(key)) continue;
-      edgeKeys.add(key);
-      edges.push({ source: source.id, target: target.id });
+      if (target) links.add(source.id, target.id);
     }
   });
 
-  return { nodes, edges };
+  return { nodes, edges: links.edges };
 }

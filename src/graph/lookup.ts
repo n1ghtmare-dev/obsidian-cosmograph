@@ -18,14 +18,20 @@ export function buildGraphLookup(data: GraphData): GraphLookup {
   const incidentEdgesByGroup = new Map<string, number>();
 
   data.nodes.forEach((node) => {
-    nodesByGroup.set(node.group, [...(nodesByGroup.get(node.group) ?? []), node]);
+    const groupNodes = nodesByGroup.get(node.group);
+    if (groupNodes) groupNodes.push(node);
+    else nodesByGroup.set(node.group, [node]);
     incomingCounts.set(node.id, 0);
     outgoingCounts.set(node.id, 0);
   });
 
+  const countLink = (source: string, target: string) => {
+    incomingCounts.set(target, (incomingCounts.get(target) ?? 0) + 1);
+    outgoingCounts.set(source, (outgoingCounts.get(source) ?? 0) + 1);
+  };
   data.edges.forEach((edge) => {
-    incomingCounts.set(edge.target, (incomingCounts.get(edge.target) ?? 0) + 1);
-    outgoingCounts.set(edge.source, (outgoingCounts.get(edge.source) ?? 0) + 1);
+    countLink(edge.source, edge.target);
+    if (edge.mutual) countLink(edge.target, edge.source);
     const sourceGroup = nodesById.get(edge.source)?.group;
     const targetGroup = nodesById.get(edge.target)?.group;
     if (sourceGroup) incidentEdgesByGroup.set(sourceGroup, (incidentEdgesByGroup.get(sourceGroup) ?? 0) + 1);

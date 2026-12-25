@@ -4,7 +4,9 @@ import { buildNoteAdjacency, focusDistances, focusedNoteCount, normalizeFocusDep
 import { performanceProfileFor, sampleEvenly } from "../src/graph/performance";
 import { buildGraphLookup } from "../src/graph/lookup";
 import { createTranslator, detectLocale, formatClusterNotePath, formatFocusSummary, formatGraphStatus } from "../src/i18n";
-import { groupNameFor } from "../src/obsidian/vaultGraph";
+import { createLinkCollector, displayGroupName, nodeMatches, sameGraphData } from "../src/graph/data";
+import { clampZoom, MAX_CAMERA_Z, MIN_CAMERA_Z, pinchZoom, rescaleZoom } from "../src/graph/zoom";
+import { buildVaultGraph, groupNameFor } from "../src/obsidian/vaultGraph";
 import type { GraphData, GraphNode } from "../src/types";
 
 test("keeps the current top-level grouping at depth one", () => {
@@ -121,4 +123,80 @@ test("translates interface copy and formats localized counts", () => {
   assert.equal(formatGraphStatus("ru", 2, 5), "2 заметки · 5 связей");
   assert.equal(formatFocusSummary("ru", 21), "21 заметка в фокусе");
   assert.equal(formatClusterNotePath("en", 3), "3 notes in cluster");
+});
+
+test("keeps digits that are part of a folder name", () => {
+  assert.equal(displayGroupName("2025"), "2025");
+  assert.equal(displayGroupName("3D Models"), "3D Models");
+  assert.equal(displayGroupName("1C"), "1C");
+  assert.equal(displayGroupName("Projects/Alpha"), "Alpha");
+});
+
+test("does not merge folders that differ only by year", () => {
+  assert.equal(groupNameFor("2024 Notes/A.md"), "2024 Notes");
+  assert.equal(groupNameFor("2025 Notes/A.md"), "2025 Notes");
+  assert.equal(groupNameFor("2025.01 Reports/A.md"), "2025.01 Reports");
+});
+
+test("counts both directions of a mutual link", () => {
+  const links = createLinkCollector();
+  links.add("a", "b");
+  links.add("a", "b");
+  links.add("b", "a");
+  links.add("b", "c");
+  links.add("c", "c");
+  assert.deepEqual(links.edges, [
+    { source: "a", target: "b", mutual: true },
+    { source: "b", target: "c" },
+  ]);
+  const lookup = buildGraphLookup({ nodes: focusGraph.nodes, edges: links.edges });
+  assert.equal(lookup.incomingCounts.get("a"), 1);
+  assert.equal(lookup.outgoingCounts.get("a"), 1);
+  assert.equal(lookup.incomingCounts.get("b"), 1);
+  assert.equal(lookup.outgoingCounts.get("b"), 2);
+});
+
+test("builds mutual links from the Obsidian metadata cache", () => {
+  const file = (path: string) => ({ path, basename: path.split("/").at(-1)!.replace(/\.md$/, "") });
+  const app = {
+    vault: { getMarkdownFiles: () => [file("X/A.md"), file("X/B.md")] },
+    metadataCache: { resolvedLinks: { "X/A.md": { "X/B.md": 2, "pic.png": 1 }, "X/B.md": { "X/A.md": 1 } } },
+  } as unknown as Parameters<typeof buildVaultGraph>[0];
+  assert.deepEqual(buildVaultGraph(app).edges, [{ source: "X/A.md", target: "X/B.md", mutual: true }]);
+});
+
+test("detects whether a refresh changes the graph", () => {
+  const copy = structuredClone(focusGraph);
+  assert.equal(sameGraphData(focusGraph, copy), true);
+  copy.nodes[0].group = "Moved";
+  assert.equal(sameGraphData(focusGraph, copy), false);
+  assert.equal(sameGraphData(focusGraph, { ...focusGraph, edges: focusGraph.edges.slice(1) }), false);
+  assert.equal(sameGraphData(focusGraph, {
+    ...focusGraph,
+    edges: focusGraph.edges.map((edge, index) => index === 0 ? { ...edge, mutual: true } : edge),
+  }), false);
+});
+
+test("filters by the exact folder and combines it with search", () => {
+  const node: GraphNode = { id: "n", title: "Project plan", path: "Archive/Project plan.md", group: "Archive" };
+  assert.equal(nodeMatches(node, "", null), true);
+  assert.equal(nodeMatches(node, "project", null), true);
+  assert.equal(nodeMatches(node, "", "Project"), false);
+  assert.equal(nodeMatches(node, "", "Archive"), true);
+  assert.equal(nodeMatches(node, "missing", "Archive"), false);
+});
+
+test("zooms with a pinch and stays inside the limits", () => {
+  assert.equal(pinchZoom(12, 100, 200), MIN_CAMERA_Z);
+  assert.equal(pinchZoom(16, 100, 200), 8);
+  assert.equal(pinchZoom(12, 200, 100), 24);
+  assert.equal(pinchZoom(12, 0, 100), 12);
+  assert.equal(clampZoom(100), MAX_CAMERA_Z);
+});
+
+test("keeps the zoom when the panel is resized", () => {
+  assert.equal(rescaleZoom(8, 12, 12), 8);
+  const narrow = rescaleZoom(8, 12, 21.5);
+  assert.ok(narrow > 14 && narrow < 15);
+  assert.ok(Math.abs(rescaleZoom(narrow, 21.5, 12) - 8) < 1e-9);
 });

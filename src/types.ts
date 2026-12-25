@@ -10,6 +10,8 @@ export type GraphNode = {
 export type GraphEdge = {
   source: string;
   target: string;
+  /** Both notes link to each other. */
+  mutual?: boolean;
 };
 
 export type GraphData = {

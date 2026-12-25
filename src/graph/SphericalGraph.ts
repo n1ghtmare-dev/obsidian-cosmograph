@@ -13,7 +13,8 @@ import {
   type NoteAdjacency,
 } from "./focus";
 import { performanceProfileFor, sampleEvenly, type PerformanceProfile, type PerformanceTier } from "./performance";
-import { formatClusterNotePath, translate, type Locale } from "../i18n";
+import { formatClusterNotePath, type Locale } from "../i18n";
+import { displayGroupName } from "./data";
 import type { GraphData, GraphNode } from "../types";
 
 type SelectHandler = (node: GraphNode | null) => void;
@@ -592,11 +593,6 @@ function createNodeMarkerTexture(size = 192) {
   return texture;
 }
 
-function displayGroupName(value: string, locale: Locale) {
-  const leaf = value.split("/").at(-1) ?? value;
-  return leaf.replace(/^\d+[.]?\s*/, "") || translate(locale, "notesTitle");
-}
-
 export class SphericalGraph {
   private readonly canvas: HTMLCanvasElement;
   private readonly scene = new THREE.Scene();
@@ -857,7 +853,11 @@ export class SphericalGraph {
     this.clearNetwork();
 
     const grouped = new Map<string, GraphNode[]>();
-    data.nodes.forEach((node) => grouped.set(node.group, [...(grouped.get(node.group) ?? []), node]));
+    data.nodes.forEach((node) => {
+      const notes = grouped.get(node.group);
+      if (notes) notes.push(node);
+      else grouped.set(node.group, [node]);
+    });
     const orderedGroups = [...grouped.entries()].sort(([nameA, notesA], [nameB, notesB]) => {
       const projectA = /project|проект/i.test(nameA) ? 1 : 0;
       const projectB = /project|проект/i.test(nameB) ? 1 : 0;
@@ -873,7 +873,7 @@ export class SphericalGraph {
       const anchor = (ANCHORS[groupIndex] ?? this.fibonacciDirection(groupIndex, orderedGroups.length)).clone();
       const cluster: GraphNode = {
         id: `@cluster/${groupName}`,
-        title: displayGroupName(groupName, this.locale),
+        title: displayGroupName(groupName),
         path: formatClusterNotePath(this.locale, notes.length),
         group: groupName,
         kind: "cluster",

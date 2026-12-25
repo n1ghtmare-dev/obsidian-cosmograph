@@ -306,7 +306,7 @@ function renderGroupList(data: GraphData) {
 
   const items: Array<[string, string, number]> = [["Все заметки", "", data.nodes.length]];
   [...counts.entries()].sort((a, b) => b[1] - a[1]).slice(0, 6).forEach(([group, count]) => {
-    items.push([group.replace(/^\d+[.]?\s*/, ""), group, count]);
+    items.push([group, group, count]);
   });
 
   items.forEach(([label, search, count], index) => {
@@ -379,7 +379,7 @@ function showNode(node: GraphNode | null, focus = true) {
   }
   panelTitle.textContent = node.title;
   panelPath.textContent = node.path;
-  panelGroup.textContent = node.kind === "cluster" ? "Кластер" : node.group.replace(/^\d+[.]?\s*/, "");
+  panelGroup.textContent = node.kind === "cluster" ? "Кластер" : node.group;
 
   if (node.kind === "cluster") {
     metricLabelA.textContent = "Заметок";
