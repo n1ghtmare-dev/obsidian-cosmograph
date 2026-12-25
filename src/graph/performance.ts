@@ -50,6 +50,25 @@ export function performanceProfileFor(nodeCount: number): PerformanceProfile {
   return MASSIVE_PROFILE;
 }
 
+// Notes and links are drawn with additive blending, so their light adds up.
+// Above these amounts each of them gets less, otherwise a large vault turns into a white ball.
+const FULL_LIGHT_NOTES = 450;
+const FULL_LIGHT_LINES = 1_500;
+
+/** Share of the full glow for each of the notes that are lit at the same time. */
+export function noteLight(litNotes: number) {
+  return Math.min(1, FULL_LIGHT_NOTES / Math.max(1, litNotes));
+}
+
+/** Point size that keeps the total lit area about the same for any number of notes. */
+export function notePointScale(litNotes: number) {
+  return Math.max(0.3, Math.sqrt(noteLight(litNotes)));
+}
+
+export function lineOpacity(lineCount: number) {
+  return 0.25 * Math.min(1, FULL_LIGHT_LINES / Math.max(1, lineCount));
+}
+
 export function sampleEvenly<T>(items: readonly T[], budget: number): T[] {
   if (!Number.isFinite(budget) || items.length <= budget) return [...items];
   const safeBudget = Math.max(0, Math.trunc(budget));

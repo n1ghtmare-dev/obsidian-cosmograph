@@ -12,7 +12,7 @@ import {
   type FocusDepth,
   type NoteAdjacency,
 } from "./focus";
-import { performanceProfileFor, sampleEvenly, type PerformanceProfile, type PerformanceTier } from "./performance";
+import { lineOpacity, noteLight, notePointScale, performanceProfileFor, sampleEvenly, type PerformanceProfile, type PerformanceTier } from "./performance";
 import { formatClusterNotePath, type Locale } from "../i18n";
 import { displayGroupName, nodeMatches } from "./data";
 import { clampZoom, pinchZoom, rescaleZoom } from "./zoom";
@@ -641,6 +641,7 @@ export class SphericalGraph {
   private readonly calmColorsByGroup = new Map<string, number>();
   private focusLineRoot = new THREE.Group();
   private graphLineMaterial: THREE.LineBasicMaterial | null = null;
+  private graphLineOpacity = 0.25;
   private focusedId: string | null = null;
   private focusDepth: FocusDepth = 1;
   private focusNodeDistances = new Map<string, number>();
@@ -945,6 +946,7 @@ export class SphericalGraph {
     this.networkRoot.add(this.createAmbientNetwork());
     const graphLines = this.createGraphLines(data, orderedGroups, clusterNodes, positions, radiantColorByGroup);
     this.graphLineMaterial = graphLines.material;
+    this.graphLineOpacity = graphLines.material.opacity;
     this.networkRoot.add(graphLines);
     this.focusLineRoot = new THREE.Group();
     this.focusLineRoot.renderOrder = 4;
@@ -1083,7 +1085,7 @@ export class SphericalGraph {
     this.focusNodeDistances.clear();
     if (clearSelection) this.selectedId = null;
     this.clearFocusLines();
-    if (this.graphLineMaterial) this.graphLineMaterial.opacity = 0.25;
+    if (this.graphLineMaterial) this.graphLineMaterial.opacity = this.graphLineOpacity;
     const labelsHidden = this.labelMode === "none";
     this.labelRenderer.domElement.classList.toggle("is-hidden", labelsHidden);
     this.labelRenderer.domElement.setAttribute("aria-hidden", String(labelsHidden));
@@ -1134,7 +1136,7 @@ export class SphericalGraph {
 
   private updateFocusLines(focusedNode: GraphNode) {
     this.clearFocusLines();
-    if (this.graphLineMaterial) this.graphLineMaterial.opacity = 0.055;
+    if (this.graphLineMaterial) this.graphLineMaterial.opacity = this.graphLineOpacity * 0.22;
 
     const linePositions: number[] = [];
     const lineColors: number[] = [];
@@ -2002,7 +2004,7 @@ export class SphericalGraph {
     const lines = new THREE.LineSegments(geometry, new THREE.LineBasicMaterial({
       vertexColors: true,
       transparent: true,
-      opacity: 0.25,
+      opacity: lineOpacity(linePositions.length / 6),
       depthWrite: false,
       blending: THREE.AdditiveBlending,
     }));
@@ -2056,6 +2058,7 @@ export class SphericalGraph {
         uPixelRatio: { value: Math.min(window.devicePixelRatio, this.performanceProfile.maxPixelRatio) },
         uViewportHeight: { value: Math.max(this.canvas.clientHeight, 1) },
         uEnergy: { value: this.sphereStyle === "radiant" ? 1 : 0.78 },
+        uHalo: { value: 1 },
       },
       vertexColors: true,
       transparent: true,
@@ -2064,11 +2067,13 @@ export class SphericalGraph {
       vertexShader: `
         uniform float uPixelRatio;
         uniform float uViewportHeight;
+        uniform float uHalo;
         attribute float aRadius;
         attribute float aVisibility;
         attribute float aScale;
         varying vec3 vColor;
         varying float vVisibility;
+        varying float vHalo;
 
         void main() {
           vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
@@ -2077,12 +2082,15 @@ export class SphericalGraph {
           gl_Position = projectionMatrix * mvPosition;
           vColor = color;
           vVisibility = aVisibility;
+          // The selected and hovered notes keep the full halo.
+          vHalo = mix(uHalo, 1.0, step(1.3, aScale));
         }
       `,
       fragmentShader: `
         uniform float uEnergy;
         varying vec3 vColor;
         varying float vVisibility;
+        varying float vHalo;
 
         void main() {
           vec2 centered = gl_PointCoord * 2.0 - 1.0;
@@ -2091,7 +2099,7 @@ export class SphericalGraph {
           float halo = pow(max(0.0, 1.0 - distanceToCenter), 2.4);
           float core = 1.0 - smoothstep(0.08, 0.34, distanceToCenter);
           float ring = smoothstep(0.76, 0.58, distanceToCenter) * smoothstep(0.42, 0.58, distanceToCenter);
-          float alpha = (halo * 0.46 + core * 0.9 + ring * 0.2) * vVisibility;
+          float alpha = ((halo * 0.46 + ring * 0.2) * vHalo + core * 0.9) * vVisibility;
           vec3 color = vColor * (0.7 + halo * 0.75 + core * 1.45) * uEnergy;
           gl_FragColor = vec4(color, alpha);
         }
@@ -2209,6 +2217,7 @@ export class SphericalGraph {
   private applyBatchedVisualState() {
     const cloud = this.batchedNodeCloud;
     if (!cloud) return;
+    let litNotes = 0;
     cloud.nodes.forEach((node, index) => {
       const matches = this.nodeMatchesFilter(node);
       const selected = node.id === this.selectedId;
@@ -2224,9 +2233,15 @@ export class SphericalGraph {
             : Math.max(0.34, 1 - (focusDistance ?? 0) * 0.2);
       const visibility = (matches ? 1 : 0.045) * focusVisibility;
       const focusScale = focusDistance === 1 ? 1.14 : focusDistance === 2 ? 1.06 : 1;
+      litNotes += visibility;
       cloud.visibility.setX(index, visibility);
       cloud.scale.setX(index, selected ? 1.72 : hovered ? 1.36 : focusScale);
     });
+    const pointScale = notePointScale(litNotes);
+    cloud.nodes.forEach((node, index) => {
+      if (node.id !== this.selectedId && node.id !== this.hoveredId) cloud.scale.setX(index, cloud.scale.getX(index) * pointScale);
+    });
+    cloud.points.material.uniforms.uHalo.value = noteLight(litNotes);
     cloud.visibility.needsUpdate = true;
     cloud.scale.needsUpdate = true;
   }

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { buildNoteAdjacency, focusDistances, focusedNoteCount, normalizeFocusDepth } from "../src/graph/focus";
-import { performanceProfileFor, sampleEvenly } from "../src/graph/performance";
+import { lineOpacity, noteLight, notePointScale, performanceProfileFor, sampleEvenly } from "../src/graph/performance";
 import { buildGraphLookup } from "../src/graph/lookup";
 import { createTranslator, detectLocale, formatClusterNotePath, formatFocusSummary, formatGraphStatus } from "../src/i18n";
 import { createLinkCollector, displayGroupName, nodeMatches, sameGraphData } from "../src/graph/data";
@@ -199,4 +199,16 @@ test("keeps the zoom when the panel is resized", () => {
   const narrow = rescaleZoom(8, 12, 21.5);
   assert.ok(narrow > 14 && narrow < 15);
   assert.ok(Math.abs(rescaleZoom(narrow, 21.5, 12) - 8) < 1e-9);
+});
+
+test("keeps the total light of a large vault constant", () => {
+  assert.equal(noteLight(0), 1);
+  assert.equal(noteLight(250), 1);
+  assert.equal(notePointScale(250), 1);
+  assert.equal(lineOpacity(750), 0.25);
+  for (const notes of [900, 3_000]) {
+    assert.ok(Math.abs(notes * notePointScale(notes) ** 2 - 450) < 1e-6);
+  }
+  assert.equal(notePointScale(1_000_000), 0.3);
+  assert.ok(Math.abs(9_000 * lineOpacity(9_000) - 1_500 * 0.25) < 1e-6);
 });
