@@ -114,7 +114,7 @@ Restart Obsidian, open **Settings → Community plugins**, and enable **CosmoGra
 - Select a related note in the details panel to move through the graph without leaving the scene.
 - Switch between **Calm** and **Radiant** visual modes.
 - Enable **Cosmic background** from the scene menu or plugin settings when you want a richer deep-space backdrop.
-- Select **Scene** to hide the interface and leave only the knowledge planet.
+- Select **Scene** to put the planet alone on the whole screen, turning slowly until you touch it. Press Esc or move the pointer to get back.
 
 ## Run the web prototype
 

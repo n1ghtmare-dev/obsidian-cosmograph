@@ -16,6 +16,8 @@ type Menu = "folders" | "search" | "view";
 type Layout = "wide" | "side" | "narrow";
 
 const MAX_RESULTS = 7;
+/** How long the scene waits without input before it hides its button and turns the planet again. */
+const SCENE_IDLE_MS = 2500;
 
 function switchMarkup(name: string, label: string, options: Array<[value: string, text: string, hint?: string]>) {
   const buttons = options.map(([value, text, hint]) => (
@@ -117,6 +119,10 @@ export class CosmographView extends ItemView {
   private results: GraphNode[] = [];
   private resultIndex = 0;
   private layoutObserver: ResizeObserver | null = null;
+  private host: HTMLElement | null = null;
+  /** Everything that lives only while the scene is open; aborting it removes the listeners. */
+  private scene: AbortController | null = null;
+  private idleTimer: number | null = null;
 
   constructor(leaf: WorkspaceLeaf, private readonly plugin: CosmographPlugin) {
     super(leaf);
@@ -140,6 +146,7 @@ export class CosmographView extends ItemView {
 
     // On phones Obsidian opens its drawers on a horizontal swipe, which is how the planet is turned.
     const host = this.contentEl.createDiv({ cls: "cosmograph-host", attr: { "data-ignore-swipe": "true" } });
+    this.host = host;
     this.shadow = host.attachShadow({ mode: "open" });
     const sheet = new CSSStyleSheet();
     sheet.replaceSync(interfaceStyles);
@@ -167,7 +174,8 @@ export class CosmographView extends ItemView {
 
     this.bindInterface();
     this.layoutObserver = new ResizeObserver(() => this.updateLayout());
-    this.layoutObserver.observe(this.contentEl);
+    // In full screen the host is larger than the pane it belongs to.
+    this.layoutObserver.observe(host);
     // A panel that opens or closes changes the height of the column.
     this.layoutObserver.observe(this.find<HTMLElement>("#dock"));
     this.graph.setHandlers(
@@ -193,12 +201,14 @@ export class CosmographView extends ItemView {
 
   async onClose() {
     if (this.refreshTimer !== null) window.clearTimeout(this.refreshTimer);
+    this.closeScene();
     this.layoutObserver?.disconnect();
     this.layoutObserver = null;
     this.graph?.destroy();
     this.graph = null;
     this.shadow = null;
     this.shell = null;
+    this.host = null;
     this.contentEl.removeClass("cosmograph-content");
     this.contentEl.empty();
   }
@@ -403,11 +413,11 @@ export class CosmographView extends ItemView {
 
   private updateLayout() {
     if (!this.shell) return;
-    const { width, height, bottom } = this.contentEl.getBoundingClientRect();
+    const { width, height, bottom } = this.shell.getBoundingClientRect();
     if (width === 0 || height === 0) return;
     // The mobile app floats its toolbar over the view.
     const toolbar = this.contentEl.ownerDocument.querySelector(".mobile-navbar")?.getBoundingClientRect();
-    const covered = toolbar && toolbar.height > 0 ? Math.max(0, bottom - toolbar.top) : 0;
+    const covered = !this.isImmersive && toolbar && toolbar.height > 0 ? Math.max(0, bottom - toolbar.top) : 0;
     this.shell.style.setProperty("--nav", `${Math.round(Math.min(covered, height / 3))}px`);
     this.shell.style.setProperty("--room", `${Math.round(height - covered)}px`);
 
@@ -424,7 +434,7 @@ export class CosmographView extends ItemView {
   /** Gives the planet the area that the panels leave free, so nothing covers it. */
   private frameSphere() {
     if (!this.shell || !this.graph) return;
-    const { width, height, top, left } = this.contentEl.getBoundingClientRect();
+    const { width, height, top, left } = this.shell.getBoundingClientRect();
     if (width === 0 || height === 0) return;
     const dock = this.find<HTMLElement>("#dock").getBoundingClientRect();
     // Offsets, unlike client rectangles, do not depend on the animation of a panel that is sliding in.
@@ -690,6 +700,7 @@ export class CosmographView extends ItemView {
   }
 
   private setImmersive(next: boolean) {
+    const changed = next !== this.isImmersive;
     this.isImmersive = next;
     this.shell?.classList.toggle("is-immersive", next);
     const button = this.find<HTMLButtonElement>("#immersive-toggle");
@@ -701,7 +712,87 @@ export class CosmographView extends ItemView {
       this.find<HTMLElement>("#node-tooltip").hidden = true;
       this.openMenu(null);
     }
-    this.frameSphere();
+    if (changed && next) this.openScene();
+    else if (changed) this.closeScene();
+    this.updateLayout();
+  }
+
+  /** The planet alone on the whole screen, turning slowly until it is touched. */
+  private openScene() {
+    const { host, graph, shell } = this;
+    if (!host || !graph || !shell) return;
+    const scene = new AbortController();
+    const { signal } = scene;
+    this.scene = scene;
+    const page = host.ownerDocument;
+    const firstNote = this.currentNode?.id;
+    const wasTurning = graph.setAutoRotate(true);
+
+    let lastX = Number.NaN;
+    let lastY = Number.NaN;
+    const wake = () => {
+      shell.classList.remove("is-idle");
+      if (this.idleTimer !== null) window.clearTimeout(this.idleTimer);
+      this.idleTimer = window.setTimeout(() => {
+        shell.classList.add("is-idle");
+        // A note chosen in the scene stays in front.
+        if (!this.currentNode || this.currentNode.id === firstNote) graph.setAutoRotate(true);
+      }, SCENE_IDLE_MS);
+    };
+    page.addEventListener("pointermove", (event) => {
+      // The browser also reports a move when the page changes under a still pointer.
+      if (event.clientX === lastX && event.clientY === lastY) return;
+      lastX = event.clientX;
+      lastY = event.clientY;
+      wake();
+    }, { signal });
+    (["pointerdown", "wheel", "keydown"] as const).forEach((name) => page.addEventListener(name, wake, { signal, passive: true }));
+    wake();
+
+    // Obsidian draws its dialogs and other tabs under a full screen planet, so they end the scene.
+    const dialogs = new MutationObserver(() => {
+      if (page.body.querySelector(":scope > .modal-container")) this.setImmersive(false);
+    });
+    dialogs.observe(page.body, { childList: true });
+    const leafChange = this.app.workspace.on("active-leaf-change", (leaf) => {
+      if (leaf !== this.leaf) this.setImmersive(false);
+    });
+    // Esc in full screen is handled by the system and is only seen as this event.
+    host.addEventListener("fullscreenchange", () => {
+      if (page.fullscreenElement !== host) this.setImmersive(false);
+    }, { signal });
+
+    signal.addEventListener("abort", () => {
+      dialogs.disconnect();
+      this.app.workspace.offref(leafChange);
+      if (this.idleTimer !== null) window.clearTimeout(this.idleTimer);
+      this.idleTimer = null;
+      shell.classList.remove("is-idle");
+      page.body.classList.remove("cosmograph-scene");
+      if (page.fullscreenElement === host) void page.exitFullscreen();
+      graph.setAutoRotate(wasTurning);
+      // The planet has turned away from the open note.
+      if (this.currentNode) graph.focusNode(this.currentNode.id);
+    }, { once: true });
+
+    void this.fillScreen(host, signal);
+  }
+
+  private closeScene() {
+    this.scene?.abort();
+    this.scene = null;
+  }
+
+  private async fillScreen(host: HTMLElement, signal: AbortSignal) {
+    const page = host.ownerDocument;
+    try {
+      if (!page.fullscreenEnabled) throw new Error("No full screen here");
+      await host.requestFullscreen({ navigationUI: "hide" });
+      if (signal.aborted && page.fullscreenElement === host) await page.exitFullscreen();
+    } catch {
+      // Phones do not give the screen to a page: hide the bars of Obsidian instead.
+      if (!signal.aborted) page.body.classList.add("cosmograph-scene");
+    }
   }
 
   private find<T extends Element>(selector: string) {

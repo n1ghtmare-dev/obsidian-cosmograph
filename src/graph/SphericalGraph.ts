@@ -771,6 +771,13 @@ export class SphericalGraph {
     this.onShow();
   }
 
+  /** Returns whether the planet was turning by itself before. */
+  setAutoRotate(enabled: boolean) {
+    const before = this.autoRotate;
+    this.autoRotate = enabled && !this.reducedMotion;
+    return before;
+  }
+
   setLocale(locale: Locale) {
     this.locale = locale;
   }

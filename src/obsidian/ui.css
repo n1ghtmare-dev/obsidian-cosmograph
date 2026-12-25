@@ -161,6 +161,9 @@ svg { display: block; width: 18px; height: 18px; flex: none; }
 .is-immersive .card, .is-immersive .menu, .is-immersive .bar > :not(#immersive-toggle) { display: none; }
 .is-immersive .bar { width: auto; opacity: 0.55; }
 .is-immersive .bar:hover, .is-immersive .bar:focus-within { opacity: 1; }
+.is-immersive .bar, .is-immersive #immersive-toggle { transition: opacity 400ms ease, background 140ms ease; }
+.is-immersive.is-idle .bar, .is-immersive.is-idle #immersive-toggle { opacity: 0; pointer-events: none; }
+.is-immersive.is-idle #graph-canvas { cursor: none; }
 
 /* Wide panes: folders on the left, settings and the note on the right, all in sight */
 /* Keeps the folder names readable over stars and over labels at the rim of the planet */
