@@ -14,7 +14,7 @@ import {
 } from "./focus";
 import { performanceProfileFor, sampleEvenly, type PerformanceProfile, type PerformanceTier } from "./performance";
 import { formatClusterNotePath, type Locale } from "../i18n";
-import { displayGroupName } from "./data";
+import { displayGroupName, nodeMatches } from "./data";
 import { clampZoom, rescaleZoom } from "./zoom";
 import type { GraphData, GraphNode } from "../types";
 
@@ -651,6 +651,7 @@ export class SphericalGraph {
   private hoveredId: string | null = null;
   private primaryNode: GraphNode | null = null;
   private search = "";
+  private groupFilter: string | null = null;
   private dragging = false;
   private moved = false;
   private lastX = 0;
@@ -1012,6 +1013,16 @@ export class SphericalGraph {
 
   setSearch(value: string) {
     this.search = value.trim().toLocaleLowerCase();
+    this.applyFilter();
+  }
+
+  /** Shows only the notes of one folder. `null` shows all folders. */
+  setGroupFilter(group: string | null) {
+    this.groupFilter = group;
+    this.applyFilter();
+  }
+
+  private applyFilter() {
     if (this.labelMode === "all") this.refreshVisibleBatchedLabels();
     this.applyVisualState();
   }
@@ -2094,11 +2105,12 @@ export class SphericalGraph {
     return entry;
   }
 
-  private nodeMatchesSearch(node: GraphNode) {
-    return !this.search
-      || node.title.toLocaleLowerCase().includes(this.search)
-      || node.path.toLocaleLowerCase().includes(this.search)
-      || node.group.toLocaleLowerCase().includes(this.search);
+  private get isFiltered() {
+    return this.search.length > 0 || this.groupFilter !== null;
+  }
+
+  private nodeMatchesFilter(node: GraphNode) {
+    return nodeMatches(node, this.search, this.groupFilter);
   }
 
   private syncTransientBatchedLabels() {
@@ -2118,11 +2130,11 @@ export class SphericalGraph {
       }
     }
 
-    if (this.search) {
+    if (this.isFiltered) {
       let remaining = Math.min(80, this.performanceProfile.focusLabelBudget);
       for (const node of this.batchedNodeCloud.nodes) {
         if (remaining <= 0) break;
-        if (!this.nodeMatchesSearch(node)) continue;
+        if (!this.nodeMatchesFilter(node)) continue;
         requested.add(node.id);
         remaining -= 1;
       }
@@ -2144,7 +2156,7 @@ export class SphericalGraph {
   private refreshVisibleBatchedLabels() {
     const cloud = this.batchedNodeCloud;
     this.virtualLabelIds.clear();
-    if (!cloud || this.labelMode !== "all" || this.focusedId || this.search) {
+    if (!cloud || this.labelMode !== "all" || this.focusedId || this.isFiltered) {
       this.syncTransientBatchedLabels();
       return;
     }
@@ -2168,7 +2180,7 @@ export class SphericalGraph {
     const cloud = this.batchedNodeCloud;
     if (!cloud) return;
     cloud.nodes.forEach((node, index) => {
-      const matches = this.nodeMatchesSearch(node);
+      const matches = this.nodeMatchesFilter(node);
       const selected = node.id === this.selectedId;
       const hovered = node.id === this.hoveredId;
       const focusDistance = this.focusedId ? this.focusNodeDistances.get(node.id) : undefined;
@@ -2194,7 +2206,7 @@ export class SphericalGraph {
     this.root.updateMatrixWorld(true);
     for (const entry of this.batchedLabels.values()) {
       const { node, object, important } = entry;
-      const matches = this.nodeMatchesSearch(node);
+      const matches = this.nodeMatchesFilter(node);
       const selected = node.id === this.selectedId;
       const hovered = node.id === this.hoveredId;
       const focusDistance = this.focusedId ? this.focusNodeDistances.get(node.id) : undefined;
@@ -2206,7 +2218,7 @@ export class SphericalGraph {
       const modeMatch = this.focusedId
         ? inFocus
         : this.labelMode === "all"
-          || (this.labelMode === "important" && (important || selected || hovered || Boolean(this.search && matches)));
+          || (this.labelMode === "important" && (important || selected || hovered || (this.isFiltered && matches)));
       const distanceOpacity = focusDistance === undefined ? 1 : Math.max(0.42, 1 - focusDistance * 0.2);
       const opacity = modeMatch && matches
         ? THREE.MathUtils.smoothstep(facing, -0.12, 0.34) * distanceOpacity
@@ -2358,7 +2370,7 @@ export class SphericalGraph {
     this.syncTransientBatchedLabels();
     for (const visual of this.nodeVisuals) {
       const { node, group, label } = visual;
-      const matches = this.nodeMatchesSearch(node);
+      const matches = this.nodeMatchesFilter(node);
       const selected = node.id === this.selectedId;
       const hovered = node.id === this.hoveredId;
       const focusDistance = this.focusedId ? this.focusNodeDistances.get(node.id) : undefined;
@@ -2432,7 +2444,7 @@ export class SphericalGraph {
               visual.importantLabel
               || selected
               || hovered
-              || (this.search.length > 0 && searchMatch)
+              || (this.isFiltered && searchMatch)
             ));
         const opacity = modeMatch && searchMatch
           ? THREE.MathUtils.smoothstep(facing, -0.12, 0.34) * focusVisibility
@@ -2621,7 +2633,7 @@ export class SphericalGraph {
       this.camera.position.z = THREE.MathUtils.lerp(this.cameraTweenStart, this.cameraTweenEnd, eased);
       if (progress >= 1) this.cameraTweening = false;
     }
-    if (this.batchedNodeCloud && this.labelMode === "all" && !this.focusedId && !this.search) {
+    if (this.batchedNodeCloud && this.labelMode === "all" && !this.focusedId && !this.isFiltered) {
       this.labelRefreshAccumulator += delta;
       if (this.labelRefreshAccumulator >= 0.42) {
         this.labelRefreshAccumulator = 0;

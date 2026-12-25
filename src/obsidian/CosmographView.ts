@@ -185,6 +185,7 @@ export class CosmographView extends ItemView {
   private isImmersive = false;
   private isFocusMode = false;
   private currentFocusDepth = 1;
+  private groupFilter: string | null = null;
 
   constructor(leaf: WorkspaceLeaf, private readonly plugin: CosmographPlugin) {
     super(leaf);
@@ -388,31 +389,41 @@ export class CosmographView extends ItemView {
 
   private renderGroupList() {
     const groupList = this.find<HTMLElement>("#group-list");
-    const searchInput = this.find<HTMLInputElement>("#search-input");
-    const counts = new Map<string, number>();
-    this.currentGraph.nodes.forEach((node) => counts.set(node.group, (counts.get(node.group) ?? 0) + 1));
-    groupList.replaceChildren();
-    const items: Array<[string, string, number]> = [[this.plugin.t("allNotes"), "", this.currentGraph.nodes.length]];
-    [...counts.entries()].sort((a, b) => b[1] - a[1]).slice(0, 7).forEach(([group, count]) => {
-      items.push([group, group, count]);
-    });
+    const { nodesByGroup } = this.currentLookup;
+    if (this.groupFilter !== null && !nodesByGroup.has(this.groupFilter)) this.setGroupFilter(null);
+    const items: Array<[string, string | null, number]> = [[this.plugin.t("allNotes"), null, this.currentGraph.nodes.length]];
+    [...nodesByGroup]
+      .sort(([, notesA], [, notesB]) => notesB.length - notesA.length)
+      .forEach(([group, notes]) => items.push([group, group, notes.length]));
 
-    items.forEach(([label, search, count], index) => {
+    const { scrollTop } = groupList;
+    groupList.replaceChildren(...items.map(([label, group, count]) => {
       const button = document.createElement("button");
       button.type = "button";
-      if (index === 0) button.classList.add("is-active");
+      const active = group === this.groupFilter;
+      button.classList.toggle("is-active", active);
+      button.setAttribute("aria-pressed", String(active));
       const name = document.createElement("span");
       name.textContent = label;
+      name.title = label;
       const amount = document.createElement("small");
       amount.textContent = String(count);
       button.append(name, amount);
       button.addEventListener("click", () => {
-        groupList.querySelectorAll("button").forEach((candidate) => candidate.classList.toggle("is-active", candidate === button));
-        searchInput.value = search;
-        this.graph?.setSearch(search);
+        this.setGroupFilter(group);
+        groupList.querySelectorAll("button").forEach((candidate) => {
+          candidate.classList.toggle("is-active", candidate === button);
+          candidate.setAttribute("aria-pressed", String(candidate === button));
+        });
       });
-      groupList.appendChild(button);
-    });
+      return button;
+    }));
+    groupList.scrollTop = scrollTop;
+  }
+
+  private setGroupFilter(group: string | null) {
+    this.groupFilter = group;
+    this.graph?.setGroupFilter(group);
   }
 
   private linkedNotes(node: GraphNode) {

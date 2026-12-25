@@ -257,7 +257,8 @@ button, label { -webkit-tap-highlight-color: transparent; }
   pointer-events: none;
 }
 .library-sidebar nav, .search-field { pointer-events: auto; }
-.library-sidebar nav { display: grid; gap: 3px; }
+.library-sidebar nav { display: grid; gap: 3px; min-height: 0; overflow-y: auto; scrollbar-width: thin; scrollbar-color: rgba(181, 195, 224, 0.2) transparent; }
+.library-sidebar nav span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .library-sidebar nav button {
   width: 100%;
   min-height: 39px;
@@ -276,9 +277,9 @@ button, label { -webkit-tap-highlight-color: transparent; }
 }
 .library-sidebar nav button:hover { color: #dde2eb; background: rgba(17, 20, 29, 0.5); }
 .library-sidebar nav button.is-active { color: #edf0f5; border-color: rgba(181, 195, 224, 0.08); background: rgba(15, 18, 27, 0.72); }
-.library-sidebar nav small { color: #6f7582; font-size: 9px; font-variant-numeric: tabular-nums; }
+.library-sidebar nav small { margin-left: 8px; color: #6f7582; font-size: 9px; font-variant-numeric: tabular-nums; }
 
-.search-field { position: relative; display: block; }
+.search-field { position: relative; display: block; flex: none; }
 .search-field input {
   width: 100%;
   height: 36px;

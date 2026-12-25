@@ -303,13 +303,14 @@ function renderGroupList(data: GraphData) {
   const counts = new Map<string, number>();
   data.nodes.forEach((node) => counts.set(node.group, (counts.get(node.group) ?? 0) + 1));
   groupList.replaceChildren();
+  graph.setGroupFilter(null);
 
-  const items: Array<[string, string, number]> = [["Все заметки", "", data.nodes.length]];
-  [...counts.entries()].sort((a, b) => b[1] - a[1]).slice(0, 6).forEach(([group, count]) => {
+  const items: Array<[string, string | null, number]> = [["Все заметки", null, data.nodes.length]];
+  [...counts.entries()].sort((a, b) => b[1] - a[1]).forEach(([group, count]) => {
     items.push([group, group, count]);
   });
 
-  items.forEach(([label, search, count], index) => {
+  items.forEach(([label, group, count], index) => {
     const button = document.createElement("button");
     button.type = "button";
     if (index === 0) button.classList.add("is-active");
@@ -320,8 +321,7 @@ function renderGroupList(data: GraphData) {
     button.append(name, amount);
     button.addEventListener("click", () => {
       groupList.querySelectorAll("button").forEach((candidate) => candidate.classList.toggle("is-active", candidate === button));
-      searchInput.value = search;
-      graph.setSearch(search);
+      graph.setGroupFilter(group);
     });
     groupList.appendChild(button);
   });
