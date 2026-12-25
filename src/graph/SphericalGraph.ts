@@ -637,8 +637,9 @@ export class SphericalGraph {
   private graphLineMaterial: THREE.LineBasicMaterial | null = null;
   private graphLineOpacity = 0.25;
   private noteGlow = 1;
-  private visibleLabels: Array<{ object: CSS2DObject; node: GraphNode; important: boolean; facing: number }> = [];
-  private crowdedLabels = new Set<string>();
+  private visibleLabels: Array<{ object: CSS2DObject; node: GraphNode; opacity: number; important: boolean; facing: number }> = [];
+  /** Labels that have been given a place. A label that has just come over the horizon waits for its turn. */
+  private placedLabels = new Set<string>();
   private labelSizes = new WeakMap<HTMLElement, { width: number; height: number }>();
   private labelArrangeDelay = 0;
   private freeArea: { area: Area; maxZoom: number } | null = null;
@@ -2301,18 +2302,28 @@ export class SphericalGraph {
   }
 
   private showLabel(object: CSS2DObject, node: GraphNode, opacity: number, important: boolean, facing: number) {
-    const isVisible = opacity >= 0.06;
-    if (isVisible) this.visibleLabels.push({ object, node, important, facing });
-    const isShown = isVisible && !this.crowdedLabels.has(node.id);
-    object.element.style.opacity = isShown ? String(opacity) : "0";
-    object.element.style.visibility = isShown ? "visible" : "hidden";
+    if (opacity >= 0.06) this.visibleLabels.push({ object, node, opacity, important, facing });
+    else this.setLabelOpacity(object, 0);
+  }
+
+  private setLabelOpacity(object: CSS2DObject, opacity: number) {
+    object.element.style.opacity = String(opacity);
+    object.element.style.visibility = opacity > 0 ? "visible" : "hidden";
+  }
+
+  private placeLabels(delta: number) {
+    this.labelArrangeDelay -= delta;
+    if (this.visibleLabels.length <= 160 || this.labelArrangeDelay <= 0) {
+      this.labelArrangeDelay = 0.1;
+      this.arrangeLabels();
+    }
+    for (const { object, node, opacity } of this.visibleLabels) {
+      this.setLabelOpacity(object, this.placedLabels.has(node.id) ? opacity : 0);
+    }
   }
 
   /** Like on a map: of two labels that cover each other only the more important one stays. */
-  private arrangeLabels(delta: number) {
-    this.labelArrangeDelay -= delta;
-    if (this.labelArrangeDelay > 0) return;
-    this.labelArrangeDelay = 0.1;
+  private arrangeLabels() {
     const width = this.canvas.clientWidth;
     const height = this.canvas.clientHeight;
     const boxes = this.visibleLabels.map(({ object, node, important, facing }): LabelBox => {
@@ -2327,7 +2338,7 @@ export class SphericalGraph {
       const left = ((this.tempWorld.x + 1) / 2) * width - center.x * labelWidth;
       const top = ((1 - this.tempWorld.y) / 2) * height - center.y * labelHeight;
       const distance = this.focusedId ? this.focusNodeDistances.get(node.id) : undefined;
-      const rank = node.kind === "cluster"
+      const rank = node.id === this.selectedId ? 2000 : node.id === this.hoveredId ? 1000 : node.kind === "cluster"
         ? 500 + Math.min(90, Math.sqrt(node.noteCount ?? 0) * 3)
         : distance !== undefined ? 400 - distance * 60 : important ? 200 : 100;
       return {
@@ -2337,16 +2348,16 @@ export class SphericalGraph {
         right: left + labelWidth,
         bottom: top + labelHeight,
         // A label that is already shown wins over an equal one, so they do not flicker while the planet turns.
-        priority: rank + facing * 40 + (this.crowdedLabels.has(node.id) ? 0 : 25),
-        pinned: node.id === this.selectedId || node.id === this.hoveredId,
+        priority: rank + facing * 40 + (this.placedLabels.has(node.id) ? 25 : 0),
       };
     });
     const area = this.freeArea?.area;
-    this.crowdedLabels = hiddenLabels(boxes, {
+    const hidden = hiddenLabels(boxes, {
       left: area && area.x > 0 ? area.x + 8 : -Infinity,
       right: area && area.x + area.width < width ? area.x + area.width - 8 : Infinity,
       bottom: area && area.y + area.height < height ? area.y + area.height - 4 : Infinity,
     });
+    this.placedLabels = new Set(boxes.filter((box) => !hidden.has(box.id)).map((box) => box.id));
   }
 
   private createNodeVisual(
@@ -2571,7 +2582,7 @@ export class SphericalGraph {
       }
     }
     this.updateBatchedLabels();
-    this.arrangeLabels(delta);
+    this.placeLabels(delta);
   }
 
   private bindEvents() {

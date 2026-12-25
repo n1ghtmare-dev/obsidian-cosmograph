@@ -308,11 +308,11 @@ test("moves the planet to the free area and makes it as large as fits", () => {
 });
 
 test("hides labels that cover more important ones or leave the free area", () => {
-  const box = (id: string, left: number, top: number, priority: number, pinned = false) => (
-    { id, left, top, right: left + 60, bottom: top + 14, priority, pinned }
+  const box = (id: string, left: number, top: number, priority: number) => (
+    { id, left, top, right: left + 60, bottom: top + 14, priority }
   );
   const everywhere = { left: -Infinity, right: Infinity, bottom: Infinity };
   assert.deepEqual([...hiddenLabels([box("note", 20, 5, 100), box("folder", 0, 0, 500), box("far", 200, 0, 1)], everywhere)], ["note"]);
-  assert.deepEqual([...hiddenLabels([box("folder", 0, 0, 500), box("selected", 10, 4, 1, true)], everywhere)], ["folder"]);
+  assert.deepEqual([...hiddenLabels([box("folder", 0, 0, 500), box("selected", 10, 4, 2000)], everywhere)], ["folder"]);
   assert.deepEqual([...hiddenLabels([box("a", 0, 0, 1), box("b", 80, 0, 1), box("c", 300, 0, 1)], { left: 20, right: 320, bottom: 400 })].sort(), ["a", "c"]);
 });
