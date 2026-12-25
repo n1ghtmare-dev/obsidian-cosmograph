@@ -677,8 +677,11 @@ export class SphericalGraph {
   private cosmicBackgroundTexture: THREE.CanvasTexture | null = null;
   private cosmicBackgroundAspect = 0;
   private resizeObserver: ResizeObserver;
+  private readonly visibilityObserver: IntersectionObserver;
+  private visible = true;
   private onSelect: SelectHandler = () => undefined;
   private onHover: HoverHandler = () => undefined;
+  private onShow: () => void = () => undefined;
   private readonly reducedMotion: boolean;
 
   constructor(canvas: HTMLCanvasElement) {
@@ -728,13 +731,35 @@ export class SphericalGraph {
     this.bindEvents();
     this.resizeObserver = new ResizeObserver(() => this.resize());
     this.resizeObserver.observe(canvas.parentElement ?? canvas);
+    this.visibilityObserver = new IntersectionObserver((entries) => {
+      this.setVisible(entries[entries.length - 1].isIntersecting);
+    });
+    this.visibilityObserver.observe(canvas);
     this.resize();
     this.animate();
   }
 
-  setHandlers(onSelect: SelectHandler, onHover: HoverHandler) {
+  setHandlers(onSelect: SelectHandler, onHover: HoverHandler, onShow: () => void = () => undefined) {
     this.onSelect = onSelect;
     this.onHover = onHover;
+    this.onShow = onShow;
+  }
+
+  isVisible() {
+    return this.visible;
+  }
+
+  /** Stops drawing while the planet is in a background tab. */
+  private setVisible(visible: boolean) {
+    if (visible === this.visible) return;
+    this.visible = visible;
+    if (!visible) {
+      cancelAnimationFrame(this.animationFrame);
+      return;
+    }
+    this.resize();
+    this.animate();
+    this.onShow();
   }
 
   setLocale(locale: Locale) {
@@ -2683,6 +2708,7 @@ export class SphericalGraph {
   destroy() {
     cancelAnimationFrame(this.animationFrame);
     this.resizeObserver.disconnect();
+    this.visibilityObserver.disconnect();
     this.clearNetwork();
     this.labelRenderer.domElement.remove();
     this.glowTexture.dispose();

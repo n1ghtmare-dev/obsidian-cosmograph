@@ -180,6 +180,7 @@ export class CosmographView extends ItemView {
   private currentLookup: GraphLookup = buildGraphLookup(this.currentGraph);
   private currentNode: GraphNode | null = null;
   private refreshTimer: number | null = null;
+  private refreshWhenShown = false;
   /** New path of the open note when it was renamed since the last refresh. */
   private renamedNodeId: string | null = null;
   private isImmersive = false;
@@ -234,7 +235,13 @@ export class CosmographView extends ItemView {
     }
 
     this.bindInterface();
-    this.graph.setHandlers((node) => this.showNode(node), (node, x, y) => this.showTooltip(node, x, y));
+    this.graph.setHandlers(
+      (node) => this.showNode(node),
+      (node, x, y) => this.showTooltip(node, x, y),
+      () => {
+        if (this.refreshWhenShown) this.refreshGraph(false);
+      },
+    );
     this.applySettings();
     this.refreshGraph();
 
@@ -268,6 +275,9 @@ export class CosmographView extends ItemView {
   /** Background refreshes keep the scene on screen, so they skip the loading overlay. */
   refreshGraph(showLoading = true) {
     if (!this.graph) return;
+    // Nobody sees a background tab: rebuild once when it is shown, not on every edit.
+    this.refreshWhenShown = !this.graph.isVisible();
+    if (this.refreshWhenShown) return;
     const loadingState = this.find<HTMLElement>("#loading-state");
     loadingState.hidden = !showLoading;
     window.requestAnimationFrame(() => {
