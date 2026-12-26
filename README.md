@@ -1,5 +1,5 @@
 <div align="center">
-  <img src="docs/assets/cosmograph-readme-hero-v3.jpg" alt="CosmoGraph interactive 3D spherical knowledge graph visualizing an Obsidian vault" width="100%" />
+  <img src="docs/assets/cosmograph-readme-hero-v4.jpg" alt="CosmoGraph showing an Obsidian vault as a 3D planet, with the folder list on the left and a selected note on the right" width="100%" />
 </div>
 
 <h1 align="center">CosmoGraph</h1>
