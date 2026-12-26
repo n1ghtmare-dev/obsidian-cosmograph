@@ -17,6 +17,7 @@ import { formatClusterNotePath, type Locale } from "../i18n";
 import { displayGroupName, nodeMatches } from "./data";
 import { hiddenLabels, type LabelBox } from "./labels";
 import { layoutSphere } from "./layout";
+import { turnOnScreen } from "./rotation";
 import { clampZoom, frameArea, pinchZoom, rescaleZoom, type Area, type Framing } from "./zoom";
 import type { GraphData, GraphNode } from "../types";
 
@@ -2625,8 +2626,7 @@ export class SphericalGraph {
         if (Math.abs(dx) + Math.abs(dy) > 2) this.moved = true;
         this.velocityY = dx * 0.0035;
         this.velocityX = dy * 0.0035;
-        this.root.rotation.y += this.velocityY;
-        this.root.rotation.x += this.velocityX;
+        turnOnScreen(this.root.quaternion, this.velocityY, this.velocityX);
         this.lastX = event.clientX;
         this.lastY = event.clientY;
       }
@@ -2852,8 +2852,7 @@ export class SphericalGraph {
         this.root.quaternion.slerpQuaternions(this.focusStart, this.focusEnd, eased);
         if (progress >= 1) this.focusing = false;
       } else {
-        this.root.rotation.y += this.autoRotate ? delta * 0.035 : this.velocityY;
-        this.root.rotation.x += this.velocityX;
+        turnOnScreen(this.root.quaternion, this.autoRotate ? delta * 0.035 : this.velocityY, this.velocityX);
         this.velocityX *= 0.92;
         this.velocityY *= 0.92;
       }

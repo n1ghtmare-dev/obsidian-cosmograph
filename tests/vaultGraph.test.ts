@@ -7,6 +7,8 @@ import { createTranslator, detectLocale, formatClusterNotePath, formatCount, for
 import { createLinkCollector, displayGroupName, findNotes, nodeMatches, sameGraphData } from "../src/graph/data";
 import { hiddenLabels } from "../src/graph/labels";
 import { layoutSphere } from "../src/graph/layout";
+import { Euler, Quaternion, Vector3 } from "three";
+import { turnOnScreen } from "../src/graph/rotation";
 import { clampZoom, frameArea, MAX_CAMERA_Z, MIN_CAMERA_Z, pinchZoom, planetDiameter, rescaleZoom } from "../src/graph/zoom";
 import { buildVaultGraph, groupNameFor } from "../src/obsidian/vaultGraph";
 import type { GraphData, GraphNode } from "../src/types";
@@ -194,6 +196,19 @@ test("zooms with a pinch and stays inside the limits", () => {
   assert.equal(pinchZoom(12, 200, 100), 24);
   assert.equal(pinchZoom(12, 0, 100), 12);
   assert.equal(clampZoom(100), MAX_CAMERA_Z);
+});
+
+test("the sphere follows the pointer however it is turned", () => {
+  const start = [new Euler(), new Euler(Math.PI, 0, 0), new Euler(2, 1.2, -2.5), new Euler(0, Math.PI, 0), new Euler(-1.6, 0.4, 3)];
+  start.forEach((euler) => {
+    ([[0.1, 0], [-0.1, 0], [0, 0.1], [0, -0.1], [0.07, -0.07]] as const).forEach(([right, down]) => {
+      const rotation = new Quaternion().setFromEuler(euler);
+      const front = new Vector3(0, 0, 1).applyQuaternion(rotation.clone().invert());
+      turnOnScreen(rotation, right, down);
+      front.applyQuaternion(rotation);
+      assert.ok(Math.abs(front.x - right) < 0.001 && Math.abs(front.y + down) < 0.001);
+    });
+  });
 });
 
 test("keeps the zoom when the panel is resized", () => {
