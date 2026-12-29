@@ -57,9 +57,13 @@ For [BRAT](https://obsidian.md/plugins?id=obsidian42-brat), choose **Add beta pl
 
 </details>
 
+## Next on the roadmap
+
+Adding a note can currently move folders around the planet. The goal for 0.5.3 is to keep familiar regions in place as your vault grows.
+
 ## Feedback and development
 
-[Report a bug](https://github.com/n1ghtmare-dev/obsidian-cosmograph/issues/new?template=bug.yml) · [Suggest a feature](https://github.com/n1ghtmare-dev/obsidian-cosmograph/issues/new?template=idea.yml) · [Roadmap in Russian](https://indigosmart.ru/#/plans/cosmograph-roadmap) · [Build from source](docs/development.md)
+[Report a bug](https://github.com/n1ghtmare-dev/obsidian-cosmograph/issues/new?template=bug.yml) · [Suggest a feature](https://github.com/n1ghtmare-dev/obsidian-cosmograph/issues/new?template=idea.yml) · [Build from source](docs/development.md)
 
 If CosmoGraph helps you rediscover a note, [star the repository](https://github.com/n1ghtmare-dev/obsidian-cosmograph) so you can find it again.
 
