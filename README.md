@@ -9,7 +9,7 @@
   &nbsp; · &nbsp;
   <strong><a href="https://community.obsidian.md/plugins/cosmograph">Install in Obsidian</a></strong>
   &nbsp; · &nbsp;
-  <a href="https://n1ghtmare-dev.github.io/obsidian-cosmograph/cosmograph-3d.mp4">Watch 10 seconds</a>
+  <a href="https://n1ghtmare-dev.github.io/obsidian-cosmograph/cosmograph-3d.mp4?v=2">Watch 10 seconds</a>
 </p>
 
 <a href="https://n1ghtmare-dev.github.io/obsidian-cosmograph/"><img src="docs/assets/cosmograph-readme-hero-v4.jpg" alt="CosmoGraph 3D in Obsidian with folders on the left, a planet of linked notes in the center and the selected note on the right" width="100%" /></a>
