@@ -1,0 +1,14 @@
+name: Suggest a feature
+description: Tell us what you want to do with your graph.
+body:
+  - type: textarea
+    id: goal
+    attributes:
+      label: What are you trying to do?
+      description: Describe a specific workflow. Please use fictional examples.
+    validations:
+      required: true
+  - type: textarea
+    id: solution
+    attributes:
+      label: How would you like CosmoGraph to help?

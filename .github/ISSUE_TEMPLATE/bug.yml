@@ -1,0 +1,25 @@
+name: Report a bug
+description: Help reproduce a problem in Obsidian or the browser demo.
+body:
+  - type: markdown
+    attributes:
+      value: "Please use fictional note names. Remove private paths and vault contents from screenshots."
+  - type: textarea
+    id: steps
+    attributes:
+      label: What did you do?
+      description: Include the steps, what happened and what you expected.
+    validations:
+      required: true
+  - type: textarea
+    id: environment
+    attributes:
+      label: Where did this happen?
+      description: Include OS, device, Obsidian and CosmoGraph versions or the browser version for the demo.
+    validations:
+      required: true
+  - type: input
+    id: size
+    attributes:
+      label: Roughly how many notes are in the vault?
+      placeholder: "About 3,000"

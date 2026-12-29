@@ -24,6 +24,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "build:demo": "tsc -p tsconfig.json && vite build demo --base ./ --outDir ../dist/demo --emptyOutDir",
     "dev:web": "vite",
     "dev:plugin": "node esbuild.config.mjs",
     "build": "npm run build:web && npm run build:plugin",
